@@ -8,15 +8,16 @@ import SwiftData
 import UIKit
 
 struct LightningSendView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(WalletManager.self) private var wallet
     let amount: UInt64
+    @Binding var navigationPath: NavigationPath
 
     @State private var inputText = ""
     @State private var isProcessing = false
     @State private var errorMessage: String?
     @State private var isSuccess = false
     @State private var showScanner = false
+    @State private var showPasteSuccess = false
     @FocusState private var isInputFocused: Bool
     
     // Detected input type
@@ -36,37 +37,56 @@ struct LightningSendView: View {
     private enum InputType {
         case empty, invoice, lightningAddress, unknown
     }
+    
+    private var canSend: Bool {
+        inputType == .lightningAddress
+    }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                Color(uiColor: .systemBackground)
-                    .ignoresSafeArea()
-                
-                if isSuccess {
-                    successView
-                } else {
-                    mainContentView
+        ZStack {
+            Color(uiColor: .systemBackground)
+                .ignoresSafeArea()
+            
+            if isSuccess {
+                successView
+            } else {
+                mainContentView
+            }
+        }
+        .navigationTitle("Send")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    navigationPath.removeLast()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.primary)
                 }
             }
-            .navigationTitle("Send")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.secondary)
-                    }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showScanner = true
+                } label: {
+                    Image(systemName: "qrcode.viewfinder")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.primary)
                 }
             }
-            .sheet(isPresented: $showScanner) {
-                ScannerView(onScan: { scannedCode in
-                    inputText = scannedCode
-                    showScanner = false
-                })
+        }
+        .sheet(isPresented: $showScanner) {
+            ScannerView(onScan: { scannedCode in
+                inputText = scannedCode
+                showScanner = false
+                validateAndNavigate()
+            })
+        }
+        .onChange(of: inputText) { _, newValue in
+            // Auto-navigate when invoice is detected
+            if inputType == .invoice && !newValue.isEmpty {
+                validateAndNavigate()
             }
         }
     }
@@ -86,18 +106,18 @@ struct LightningSendView: View {
                     .font(.title2.bold())
                 
                 HStack(spacing: 0) {
+                    Text("₿")
+                        .foregroundStyle(.secondary)
                     Text("\(amount)")
                         .monospacedDigit()
-                    Text(" ₿")
                 }
                 .font(.title3)
-                .foregroundStyle(.secondary)
             }
             
             Spacer()
             
             Button {
-                dismiss()
+                navigationPath.removeLast(navigationPath.count)
             } label: {
                 Text("Done")
                     .font(.headline)
@@ -141,8 +161,8 @@ struct LightningSendView: View {
             
             Spacer()
             
-            // Bottom buttons
-            bottomButtons
+            // Send button (only for lightning addresses)
+            sendButton
         }
     }
     
@@ -150,81 +170,73 @@ struct LightningSendView: View {
     
     private var inputSection: some View {
         VStack(spacing: 16) {
-            // Input field with paste button
-            HStack(spacing: 12) {
-                HStack(spacing: 8) {
-                    Text("To")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    
-                    TextField("Invoice or Lightning Address", text: $inputText, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .font(.system(.body, design: .monospaced))
-                        .lineLimit(1...3)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($isInputFocused)
-                }
+            // Input card with paste button (matching the copy button style from InvoiceCard)
+            HStack(alignment: .center, spacing: 12) {
+                // Text input
+                TextField("Invoice or Lightning Address", text: $inputText, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 14, design: .monospaced))
+                    .lineLimit(1...4)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($isInputFocused)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 
-                // Paste button
-                Button {
-                    if let paste = UIPasteboard.general.string {
-                        inputText = paste
-                    }
-                } label: {
-                    Text("Paste")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(.primary.opacity(0.15), in: Capsule())
-                }
-                .buttonStyle(.plain)
+                // Paste button (same style as copy button in InvoiceCard)
+                pasteButton
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
+            .padding(.vertical, 12)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal, 24)
             
-            // Show parsed invoice/address card if valid input
-            if !inputText.isEmpty && inputType != .empty && inputType != .unknown {
-                PaymentCard(text: inputText, showCopyButton: false)
-                    .padding(.horizontal, 24)
-            }
-            
-            // Scan QR Code option
-            Button {
-                showScanner = true
-            } label: {
-                HStack(spacing: 16) {
-                    Image(systemName: "qrcode.viewfinder")
-                        .font(.system(size: 24))
+            // Input type indicator
+            if !inputText.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: inputTypeIcon)
+                        .foregroundStyle(inputTypeColor)
+                    Text(inputTypeLabel)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
-                        .frame(width: 48, height: 48)
-                        .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
-                    
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Scan QR Code")
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(.primary)
-                        Text("Tap to scan an invoice")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    
-                    Spacer()
                 }
-                .padding(.horizontal, 24)
+                .padding(.top, 4)
             }
-            .buttonStyle(.plain)
         }
     }
     
-    // MARK: - Bottom Buttons
+    // MARK: - Paste Button (matches copy button style)
     
-    private var bottomButtons: some View {
+    private var pasteButton: some View {
+        Button {
+            if let paste = UIPasteboard.general.string {
+                inputText = paste.trimmingCharacters(in: .whitespacesAndNewlines)
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                    showPasteSuccess = true
+                }
+                
+                Task {
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                        showPasteSuccess = false
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: showPasteSuccess ? "checkmark" : "doc.on.clipboard")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(showPasteSuccess ? .green : .secondary)
+                .frame(width: 32, height: 32)
+                .contentTransition(.symbolEffect(.replace))
+                .scaleEffect(showPasteSuccess ? 1.1 : 1.0)
+        }
+        .buttonStyle(.plain)
+        .background(.primary.opacity(0.08), in: Circle())
+    }
+    
+    // MARK: - Send Button
+    
+    private var sendButton: some View {
         VStack(spacing: 12) {
-            // Pay button
             Button {
                 Task { await processPayment() }
             } label: {
@@ -232,40 +244,67 @@ struct LightningSendView: View {
                     ProgressView()
                         .tint(.black)
                 } else {
-                    Text("Pay")
+                    Text("Send")
                         .font(.headline)
                 }
             }
             .frame(maxWidth: .infinity)
             .frame(height: 56)
-            .foregroundStyle(canPay ? .black : .secondary)
-            .background(canPay ? Color.white : Color.white.opacity(0.3), in: Capsule())
+            .foregroundStyle(canSend ? .black : .secondary)
+            .background(canSend ? Color.white : Color.white.opacity(0.3), in: Capsule())
             .buttonStyle(.plain)
-            .disabled(!canPay || isProcessing)
-            .padding(.horizontal, 24)
-            
-            // Paste from Clipboard button
-            Button {
-                if let paste = UIPasteboard.general.string {
-                    inputText = paste
-                }
-            } label: {
-                Label("Paste from Clipboard", systemImage: "doc.on.clipboard")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 56)
-            }
-            .buttonStyle(.plain)
-            .background(.ultraThinMaterial, in: Capsule())
+            .disabled(!canSend || isProcessing)
             .padding(.horizontal, 24)
             .padding(.bottom, 16)
         }
     }
     
-    // MARK: - Helpers
+    // MARK: - Input Type Helpers
     
-    private var canPay: Bool {
-        !inputText.isEmpty && (inputType == .invoice || inputType == .lightningAddress)
+    private var inputTypeIcon: String {
+        switch inputType {
+        case .empty:
+            return "text.cursor"
+        case .invoice:
+            return "bolt.fill"
+        case .lightningAddress:
+            return "at"
+        case .unknown:
+            return "questionmark.circle"
+        }
+    }
+    
+    private var inputTypeColor: Color {
+        switch inputType {
+        case .empty, .unknown:
+            return .secondary
+        case .invoice:
+            return .yellow
+        case .lightningAddress:
+            return .blue
+        }
+    }
+    
+    private var inputTypeLabel: String {
+        switch inputType {
+        case .empty:
+            return "Enter an invoice or address"
+        case .invoice:
+            return "Lightning Invoice detected"
+        case .lightningAddress:
+            return "Lightning Address"
+        case .unknown:
+            return "Invalid format"
+        }
+    }
+    
+    // MARK: - Actions
+
+    private func validateAndNavigate() {
+        guard inputType == .invoice else { return }
+        
+        // For invoices, process payment immediately
+        Task { await processPayment() }
     }
 
     private func processPayment() async {
@@ -355,6 +394,8 @@ struct LNURLPayInvoiceResponse: Codable {
 }
 
 #Preview {
-    LightningSendView(amount: 1000)
-        .environment(PreviewHelper.mockWalletManager)
+    NavigationStack {
+        LightningSendView(amount: 1000, navigationPath: .constant(NavigationPath()))
+            .environment(PreviewHelper.mockWalletManager)
+    }
 }
