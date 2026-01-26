@@ -21,117 +21,128 @@ struct BalanceView: View {
     private let balanceSectionHeight: CGFloat = 180
 
     var body: some View {
-        NavigationStack {
+        ZStack {
             GeometryReader { proxy in
                 List {
-                // Balance section
-                Section {
-                    HStack(spacing: 0) {
-                        Text("₿")
-                            .foregroundStyle(.secondary)
-                        Text("\(wallet.balance)")
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                    }
-                    .font(.system(size: 72, weight: .bold, design: .rounded))
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 104)
-                    .padding(.bottom, 24)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                }
-
-                // Add mint or transactions
-                if !wallet.hasMint {
-                    Section {
-                        Button {
-                            showMintSetup = true
-                        } label: {
-                            Label("Add Mint", systemImage: "plus.circle")
-                        }
-                        .listRowBackground(Color.clear)
-                    }
-                } else {
+                    // Spacer for balance area
                     Color.clear
-                        .frame(height: recentActivityTopSpacerHeight(availableHeight: proxy.size.height))
+                        .frame(height: 180)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
 
-                    // Recent transactions section
-                    Section {
-                        if wallet.transactions.isEmpty {
-                            Text("No transactions yet")
-                                .font(.subheadline)
-                                .foregroundStyle(.tertiary)
-                                .listRowBackground(Color.clear)
-                        } else {
-                            ForEach(visibleTransactions) { transaction in
-                                TransactionRow(transaction: transaction)
-                                    .frame(minHeight: recentActivityRowHeight)
+                    // Add mint or transactions
+                    if !wallet.hasMint {
+                        Section {
+                            Button {
+                                showMintSetup = true
+                            } label: {
+                                Label("Add Mint", systemImage: "plus.circle")
+                            }
+                            .listRowBackground(Color.clear)
+                        }
+                    } else {
+                        Color.clear
+                            .frame(height: recentActivityTopSpacerHeight(availableHeight: proxy.size.height))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+
+                        // Recent transactions section
+                        Section {
+                            if wallet.transactions.isEmpty {
+                                Text("No transactions yet")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.tertiary)
                                     .listRowBackground(Color.clear)
-                            }
-
-                            if hasMoreTransactions {
-                                Button("View all") {
-                                    showAllTransactions = true
+                            } else {
+                                ForEach(visibleTransactions) { transaction in
+                                    TransactionRow(transaction: transaction)
+                                        .frame(minHeight: recentActivityRowHeight)
+                                        .listRowBackground(Color.clear)
                                 }
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .buttonStyle(.plain)
-                                .frame(maxWidth: .infinity, alignment: .center)
-                                .padding(.top, 2)
-                                .listRowBackground(Color.clear)
-                            }
-                        }
-                    } header: {
-                        Text("Recent activity")
-                            .textCase(nil)
-                            .font(.headline)
-                            .foregroundStyle(.primary)
-                    }
-                    .listRowSeparator(.hidden)
 
-                    Color.clear
-                        .frame(height: recentActivityFadeHeight)
-                        .listRowBackground(Color.clear)
+                                if hasMoreTransactions {
+                                    Button("View all") {
+                                        showAllTransactions = true
+                                    }
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .buttonStyle(.plain)
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                    .padding(.top, 2)
+                                    .listRowBackground(Color.clear)
+                                }
+                            }
+                        } header: {
+                            Text("Recent activity")
+                                .textCase(nil)
+                                .font(.headline)
+                                .foregroundStyle(.primary)
+                        }
                         .listRowSeparator(.hidden)
+
+                        Color.clear
+                            .frame(height: recentActivityFadeHeight)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    }
+                }
+                .listStyle(.plain)
+                .listSectionSeparator(.hidden)
+                .scrollIndicators(.hidden)
+                .overlay(alignment: .bottom) {
+                    LinearGradient(
+                        colors: [
+                            Color(uiColor: .systemBackground).opacity(0),
+                            Color(uiColor: .systemBackground)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: recentActivityFadeHeight)
+                    .allowsHitTesting(false)
+                    .ignoresSafeArea(edges: .bottom)
                 }
             }
-            .listStyle(.plain)
-            .listSectionSeparator(.hidden)
-            .scrollIndicators(.hidden)
-            .overlay(alignment: .bottom) {
-                LinearGradient(
-                    colors: [
-                        Color(uiColor: .systemBackground).opacity(0),
-                        Color(uiColor: .systemBackground)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: recentActivityFadeHeight)
-                .allowsHitTesting(false)
-                .ignoresSafeArea(edges: .bottom)
+
+            // Balance overlay - same position as Send/Receive amount
+            HStack(spacing: 0) {
+                Text("₿")
+                    .foregroundStyle(.secondary)
+                Text("\(wallet.balance)")
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
             }
-            
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
+            .font(.system(size: 72, weight: .bold, design: .rounded))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .padding(.top, 104)
+            .allowsHitTesting(false)
+
+            // Scan button - top left
+            VStack {
+                HStack {
+                    topIconButton(systemName: "qrcode.viewfinder") {
                         showScanner = true
-                    } label: {
-                        Image(systemName: "qrcode.viewfinder")
                     }
+                    Spacer()
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
+                Spacer()
+            }
+            .padding(.top, 8)
+            .padding(.leading, 16)
+
+            // Settings button - top right
+            VStack {
+                HStack {
+                    Spacer()
+                    topIconButton(systemName: "gearshape") {
                         showSettings = true
-                    } label: {
-                        Image(systemName: "gearshape")
                     }
                 }
+                Spacer()
             }
-            }
+            .padding(.top, 8)
+            .padding(.trailing, 16)
         }
         .fullScreenCover(isPresented: $showMintSetup) {
             MintSetupView()
@@ -169,15 +180,17 @@ struct BalanceView: View {
     @ViewBuilder
     private func topIconButton(systemName: String, action: @escaping () -> Void) -> some View {
         if #available(iOS 26, *) {
-            Button(action: action) {
-                Image(systemName: systemName)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .frame(width: 36, height: 36)
+            GlassEffectContainer(spacing: 0) {
+                Button(action: action) {
+                    Image(systemName: systemName)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .padding(4)
+                .glassEffect(.regular, in: .circle)
             }
-            .buttonStyle(.plain)
-            .padding(4)
-            .glassEffect(.regular, in: .circle)
         } else {
             Button(action: action) {
                 Image(systemName: systemName)
