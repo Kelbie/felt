@@ -33,8 +33,8 @@ struct ToolbarButtonGroup<SelectionValue: Hashable>: View {
 
     var body: some View {
         if #available(iOS 26, *) {
-            GlassEffectContainer(spacing: 6) {
-                VStack(spacing: 6) {
+            GlassEffectContainer(spacing: 8) {
+                VStack(spacing: 8) {
                     ForEach(buttons) { button in
                         toolbarButtoniOS26(button)
                     }
@@ -43,7 +43,7 @@ struct ToolbarButtonGroup<SelectionValue: Hashable>: View {
                 .glassEffect(.regular, in: .capsule)
             }
         } else {
-            VStack(spacing: 6) {
+            VStack(spacing: 8) {
                 ForEach(buttons) { button in
                     toolbarButtonLegacy(button)
                 }
@@ -69,7 +69,7 @@ struct ToolbarButtonGroup<SelectionValue: Hashable>: View {
             Image(systemName: button.icon)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(isSelected ? .primary : .secondary)
-                .frame(width: 36, height: 36)
+                .frame(width: 38, height: 38)
                 .contentShape(Circle())
                 .background {
                     if isSelected {

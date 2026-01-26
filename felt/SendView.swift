@@ -42,10 +42,49 @@ struct SendView: View {
         ZStack {
             if wallet.hasMint {
                 // Main content when mint is connected
-                VStack(spacing: 0) {
-                    Spacer()
+                ZStack {
+                    VStack(spacing: 0) {
+                        Spacer()
 
-                    // Amount display
+                        // Number pad
+                        NumberPad(amount: $amount)
+                            .padding(.horizontal, 24)
+
+                        Spacer()
+                            .frame(height: 16)
+
+                        // Send button
+                        if #available(iOS 26, *) {
+                            Button {
+                                handleSend()
+                            } label: {
+                                Label(sendButtonLabel, systemImage: "arrow.up")
+                                    .font(.subheadline)
+                                    .frame(width: 200, height: 44)
+                            }
+                            .buttonStyle(.glassProminent)
+                            .controlSize(.small)
+                            .disabled(!canSend)
+                            .opacity(canSend ? 1 : 0.5)
+                            .padding(.bottom, 8)
+                            .safeAreaPadding(.bottom, 24)
+                        } else {
+                            Button {
+                                handleSend()
+                            } label: {
+                                Label(sendButtonLabel, systemImage: "arrow.up")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.white)
+                                    .frame(width: 200, height: 44)
+                                    .background(canSend ? AnyShapeStyle(.primary) : AnyShapeStyle(.primary.opacity(0.3)))
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!canSend)
+                            .padding(.bottom, 36)
+                        }
+                    }
+
                     VStack(spacing: 4) {
                         Text(displayAmount)
                             .font(.system(size: 72, weight: .bold, design: .rounded))
@@ -57,47 +96,8 @@ struct SendView: View {
                             .font(.title3)
                             .foregroundStyle(.secondary)
                     }
-
-                    Spacer()
-                        .frame(height: 12)
-
-                    // Number pad
-                    NumberPad(amount: $amount)
-                        .padding(.horizontal, 24)
-
-                    Spacer()
-                        .frame(height: 12)
-
-                    // Send button
-                    if #available(iOS 26, *) {
-                        Button {
-                            handleSend()
-                        } label: {
-                            Label(sendButtonLabel, systemImage: "arrow.up")
-                                .font(.subheadline)
-                                .frame(width: 200, height: 44)
-                        }
-                        .buttonStyle(.glassProminent)
-                        .controlSize(.small)
-                        .disabled(!canSend)
-                        .opacity(canSend ? 1 : 0.5)
-                        .padding(.bottom, 8)
-                        .safeAreaPadding(.bottom, 24)
-                    } else {
-                        Button {
-                            handleSend()
-                        } label: {
-                            Label(sendButtonLabel, systemImage: "arrow.up")
-                                .font(.subheadline)
-                                .foregroundStyle(.white)
-                                .frame(width: 200, height: 44)
-                                .background(canSend ? AnyShapeStyle(.primary) : AnyShapeStyle(.primary.opacity(0.3)))
-                                .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!canSend)
-                        .padding(.bottom, 36)
-                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 104)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 

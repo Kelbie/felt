@@ -147,112 +147,158 @@ struct ReceiveTabView: View {
     private var lightningReceiveView: some View {
         let isAmountEntry = !isLoading && errorMessage == nil && !isPaid && invoice == nil
 
-        VStack(spacing: 0) {
-            Spacer()
+        ZStack {
+            VStack(spacing: 0) {
+                Spacer()
 
-            if isLoading {
-                ProgressView()
-                    .scaleEffect(1.5)
-                Text("Creating invoice...")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            } else if let errorMessage {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.system(size: 48))
-                    .foregroundStyle(.orange)
-                Text(errorMessage)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 40)
+                if isLoading {
+                    ProgressView()
+                        .scaleEffect(1.5)
+                    Text("Creating invoice...")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else if let errorMessage {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 48))
+                        .foregroundStyle(.orange)
+                    Text(errorMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 40)
 
-                Button("Try Again") {
-                    self.errorMessage = nil
-                }
-                .font(.subheadline)
-                .foregroundStyle(.blue)
-            } else if isPaid {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 64))
-                    .foregroundStyle(.green)
-                Text("Payment received!")
-                    .font(.title2.bold())
-                if invoiceAmount > 0 {
+                    Button("Try Again") {
+                        self.errorMessage = nil
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.blue)
+                } else if isPaid {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 64))
+                        .foregroundStyle(.green)
+                    Text("Payment received!")
+                        .font(.title2.bold())
+                    if invoiceAmount > 0 {
+                        HStack(spacing: 4) {
+                            Text("₿")
+                                .foregroundStyle(.secondary)
+                            Text("\(invoiceAmount)")
+                                .foregroundStyle(.primary)
+                        }
+                        .font(.body)
+                    }
+
+                    Button("Create New Invoice") {
+                        resetLightningState()
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.blue)
+                    .padding(.top, 16)
+                } else if let invoice {
+                    // QR Code
+                    if let qrImage = generateQRCode(from: invoice) {
+                        Image(uiImage: qrImage)
+                            .interpolation(.none)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 240, height: 240)
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                    }
+
                     HStack(spacing: 4) {
                         Text("₿")
                             .foregroundStyle(.secondary)
                         Text("\(invoiceAmount)")
                             .foregroundStyle(.primary)
                     }
-                    .font(.body)
-                }
+                    .font(.title3)
 
-                Button("Create New Invoice") {
-                    resetLightningState()
-                }
-                .font(.subheadline)
-                .foregroundStyle(.blue)
-                .padding(.top, 16)
-            } else if let invoice {
-                // QR Code
-                if let qrImage = generateQRCode(from: invoice) {
-                    Image(uiImage: qrImage)
-                        .interpolation(.none)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 240, height: 240)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                }
-
-                HStack(spacing: 4) {
-                    Text("₿")
-                        .foregroundStyle(.secondary)
-                    Text("\(invoiceAmount)")
-                        .foregroundStyle(.primary)
-                }
-                .font(.title3)
-
-                // Copy button
-                if #available(iOS 26, *) {
-                    Button {
-                        UIPasteboard.general.string = invoice
-                    } label: {
-                        Label("Copy Invoice", systemImage: "doc.on.doc")
-                            .font(.subheadline)
-                            .frame(width: 180, height: 40)
+                    // Copy button
+                    if #available(iOS 26, *) {
+                        Button {
+                            UIPasteboard.general.string = invoice
+                        } label: {
+                            Label("Copy Invoice", systemImage: "doc.on.doc")
+                                .font(.subheadline)
+                                .frame(width: 180, height: 40)
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                    } else {
+                        Button {
+                            UIPasteboard.general.string = invoice
+                        } label: {
+                            Label("Copy Invoice", systemImage: "doc.on.doc")
+                                .font(.subheadline)
+                                .frame(width: 180, height: 40)
+                                .background(.ultraThinMaterial, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.glass)
+
+                    // Check payment button
+                    Button {
+                        Task {
+                            await checkPayment()
+                        }
+                    } label: {
+                        if checkingPayment {
+                            ProgressView()
+                        } else {
+                            Text("Check Payment")
+                                .font(.subheadline)
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                    .disabled(checkingPayment)
                     .controlSize(.small)
                 } else {
-                    Button {
-                        UIPasteboard.general.string = invoice
-                    } label: {
-                        Label("Copy Invoice", systemImage: "doc.on.doc")
-                            .font(.subheadline)
-                            .frame(width: 180, height: 40)
-                            .background(.ultraThinMaterial, in: Capsule())
+                    // Amount entry view
+                    Spacer()
+
+                    NumberPad(amount: $amount)
+                        .padding(.horizontal, 24)
+
+                    Spacer()
+                        .frame(height: 16)
+
+                    // Create Invoice button
+                    if #available(iOS 26, *) {
+                        Button {
+                            Task { await createInvoice() }
+                        } label: {
+                            Label("Create Invoice", systemImage: "bolt.fill")
+                                .font(.subheadline)
+                                .frame(width: 200, height: 44)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .controlSize(.small)
+                        .disabled(amountValue == 0)
+                        .opacity(amountValue == 0 ? 0.5 : 1)
+                        .padding(.bottom, 8)
+                        .safeAreaPadding(.bottom, 24)
+                    } else {
+                        Button {
+                            Task { await createInvoice() }
+                        } label: {
+                            Label("Create Invoice", systemImage: "bolt.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(.white)
+                                .frame(width: 200, height: 44)
+                                .background(amountValue == 0 ? AnyShapeStyle(.primary.opacity(0.3)) : AnyShapeStyle(.primary), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(amountValue == 0)
+                        .padding(.bottom, 36)
                     }
-                    .buttonStyle(.plain)
                 }
 
-                // Check payment button
-                Button {
-                    Task {
-                        await checkPayment()
-                    }
-                } label: {
-                    if checkingPayment {
-                        ProgressView()
-                    } else {
-                        Text("Check Payment")
-                            .font(.subheadline)
-                    }
+                if !isAmountEntry {
+                    Spacer()
                 }
-                .foregroundStyle(.secondary)
-                .disabled(checkingPayment)
-                .controlSize(.small)
-            } else {
-                // Amount entry view
+            }
+
+            if isAmountEntry {
                 VStack(spacing: 4) {
                     Text(displayAmount)
                         .font(.system(size: 72, weight: .bold, design: .rounded))
@@ -264,49 +310,8 @@ struct ReceiveTabView: View {
                         .font(.title3)
                         .foregroundStyle(.secondary)
                 }
-
-                Spacer()
-                    .frame(height: 12)
-
-                NumberPad(amount: $amount)
-                    .padding(.horizontal, 24)
-
-                Spacer()
-                    .frame(height: 12)
-
-                // Create Invoice button
-                if #available(iOS 26, *) {
-                    Button {
-                        Task { await createInvoice() }
-                    } label: {
-                        Label("Create Invoice", systemImage: "bolt.fill")
-                            .font(.subheadline)
-                            .frame(width: 200, height: 44)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.small)
-                    .disabled(amountValue == 0)
-                    .opacity(amountValue == 0 ? 0.5 : 1)
-                    .padding(.bottom, 8)
-                    .safeAreaPadding(.bottom, 24)
-                } else {
-                    Button {
-                        Task { await createInvoice() }
-                    } label: {
-                        Label("Create Invoice", systemImage: "bolt.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(.white)
-                            .frame(width: 200, height: 44)
-                            .background(amountValue == 0 ? AnyShapeStyle(.primary.opacity(0.3)) : AnyShapeStyle(.primary), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(amountValue == 0)
-                    .padding(.bottom, 36)
-                }
-            }
-
-            if !isAmountEntry {
-                Spacer()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.top, 104)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

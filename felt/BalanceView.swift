@@ -69,9 +69,11 @@ struct BalanceView: View {
                                 Button("View all") {
                                     showAllTransactions = true
                                 }
-                                .font(.footnote)
+                                .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .buttonStyle(.plain)
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .padding(.top, 2)
                                 .listRowBackground(Color.clear)
                             }
                         }
@@ -91,6 +93,7 @@ struct BalanceView: View {
             }
             .listStyle(.plain)
             .listSectionSeparator(.hidden)
+            .scrollIndicators(.hidden)
             .overlay(alignment: .bottom) {
                 LinearGradient(
                     colors: [
@@ -104,23 +107,27 @@ struct BalanceView: View {
                 .allowsHitTesting(false)
                 .ignoresSafeArea(edges: .bottom)
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
+            .overlay(alignment: .top) {
+                HStack(alignment: .top) {
+                    topIconButton(systemName: "qrcode.viewfinder") {
                         showScanner = true
-                    } label: {
-                        Image(systemName: "qrcode.viewfinder")
                     }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    ToolbarButtonGroup(buttons: [
-                        ToolbarButton(id: "mint", icon: "building.columns") {
+                    Spacer()
+                    VStack(spacing: 8) {
+                        topIconButton(systemName: "building.columns") {
                             showMintList = true
-                        },
-                        ToolbarButton(id: "settings", icon: "gearshape") {
+                        }
+                        topIconButton(systemName: "gearshape") {
                             showSettings = true
                         }
-                    ])
+                    }
+                }
+                .padding(.top, 8)
+                .padding(.horizontal, 16)
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    EmptyView()
                 }
             }
         }
@@ -147,6 +154,33 @@ struct BalanceView: View {
 
     private var hasMoreTransactions: Bool {
         wallet.transactions.count > maxTransactionsToShow
+    }
+
+    @ViewBuilder
+    private func topIconButton(systemName: String, action: @escaping () -> Void) -> some View {
+        if #available(iOS 26, *) {
+            GlassEffectContainer(spacing: 0) {
+                Button(action: action) {
+                    Image(systemName: systemName)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .padding(4)
+                .glassEffect(.regular, in: .circle)
+            }
+        } else {
+            Button(action: action) {
+                Image(systemName: systemName)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .frame(width: 36, height: 36)
+            }
+            .buttonStyle(.plain)
+            .padding(4)
+            .background(.ultraThinMaterial, in: Circle())
+        }
     }
 }
 
@@ -286,7 +320,7 @@ struct TransactionRow: View {
                 .font(.subheadline)
                 .fontWeight(.semibold)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
     }
 
     private var transactionIcon: String {
