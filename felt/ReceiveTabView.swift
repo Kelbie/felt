@@ -16,6 +16,7 @@ enum ReceiveMethod: String, CaseIterable, Hashable {
 struct ReceiveTabView: View {
 
     @Environment(WalletManager.self) private var wallet
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showMintSetup = false
     @State private var receiveMethod: ReceiveMethod? = .ecash
     @State private var detectedToken: TokenDetails?
@@ -163,6 +164,11 @@ struct ReceiveTabView: View {
             }
             // Clear any detected token when switching methods
             detectedToken = nil
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                resumeLightningMonitoringIfNeeded()
+            }
         }
     }
 
@@ -686,6 +692,32 @@ struct ReceiveTabView: View {
     private func stopPaymentPolling() {
         paymentPollTask?.cancel()
         paymentPollTask = nil
+    }
+
+    private func resumeLightningMonitoringIfNeeded() {
+        guard receiveMethod == .lightning,
+              invoice != nil,
+              !isPaid,
+              quoteId != nil else {
+            return
+        }
+
+        startPaymentPolling()
+        Task {
+            await refreshLightningPaymentStatus()
+        }
+    }
+
+    private func refreshLightningPaymentStatus() async {
+        guard let quoteId else { return }
+        do {
+            try await wallet.checkMintQuoteAndMint(quoteId: quoteId)
+            isPaid = true
+            await wallet.updateBalance()
+            stopPaymentPolling()
+        } catch {
+            // Ignore errors when resuming; polling will continue
+        }
     }
     
     private func shareInvoice(_ invoice: String) {

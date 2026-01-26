@@ -47,7 +47,7 @@ struct InvoiceHistoryView: View {
                 }
             }
             .fullScreenCover(item: $selectedInvoice) { invoice in
-                InvoiceDetailView(invoice: invoice)
+                InvoiceDetailView(invoice: invoice, showCheckPayment: true)
             }
         }
     }
@@ -113,7 +113,7 @@ struct InvoiceRow: View {
         } else if invoice.isExpired {
             return "Expired"
         } else {
-            return "Active"
+            return "Pending"
         }
     }
     
@@ -171,9 +171,12 @@ struct InvoiceRow: View {
 
 struct InvoiceDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(WalletManager.self) private var wallet
     let invoice: LightningInvoice
+    var showCheckPayment: Bool = false
     @State private var timeRemaining: TimeInterval = 0
     @State private var timer: Timer?
+    @State private var isCheckingPayment = false
     
     var body: some View {
         NavigationStack {
@@ -246,6 +249,43 @@ struct InvoiceDetailView: View {
                         }
                         .padding(.top, 4)
                     }
+
+                    if showCheckPayment && !invoice.isPaid && !invoice.isExpired {
+                        if #available(iOS 26, *) {
+                            Button {
+                                Task { await checkPayment() }
+                            } label: {
+                                if isCheckingPayment {
+                                    ProgressView()
+                                        .tint(.primary)
+                                } else {
+                                    Text("Check payment")
+                                        .font(.subheadline)
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .buttonStyle(.glass)
+                            .padding(.top, 12)
+                        } else {
+                            Button {
+                                Task { await checkPayment() }
+                            } label: {
+                                if isCheckingPayment {
+                                    ProgressView()
+                                        .tint(.primary)
+                                } else {
+                                    Text("Check payment")
+                                        .font(.subheadline)
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .buttonStyle(.plain)
+                            .padding(.top, 12)
+                        }
+                    }
                     
                     Spacer()
                 }
@@ -301,7 +341,7 @@ struct InvoiceDetailView: View {
         } else if invoice.isExpired {
             return "Expired"
         } else {
-            return "Active"
+            return "Pending"
         }
     }
     
@@ -342,6 +382,19 @@ struct InvoiceDetailView: View {
     private func stopTimer() {
         timer?.invalidate()
         timer = nil
+    }
+
+    private func checkPayment() async {
+        guard !isCheckingPayment else { return }
+        isCheckingPayment = true
+        defer { isCheckingPayment = false }
+
+        do {
+            try await wallet.checkMintQuoteAndMint(quoteId: invoice.quoteId)
+            await wallet.updateBalance()
+        } catch {
+            // Ignore errors here; invoice status will reflect when paid
+        }
     }
     
     private func generateQRCode(from string: String) -> UIImage? {
