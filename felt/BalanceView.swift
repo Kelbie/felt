@@ -14,83 +14,104 @@ struct BalanceView: View {
     @State private var showMintList = false
     @State private var showAllTransactions = false
 
-    private let maxTransactionsToShow = 6
+    private let maxTransactionsToShow = 8
+    private let initialVisibleTransactions = 4
     private let recentActivityRowHeight: CGFloat = 56
-    private let recentActivityHeaderHeight: CGFloat = 28
+    private let recentActivityHeaderHeight: CGFloat = 36
     private let recentActivityFadeHeight: CGFloat = 180
-    private let balanceSectionHeight: CGFloat = 180
+    // Content above Recent Activity: top spacing (60) + balance area (40 + ~80 + 40 = 160)
+    private let contentAboveRecentActivity: CGFloat = 220
 
     var body: some View {
-        ZStack {
-            GeometryReader { proxy in
-                List {
-                    // Spacer for balance area
-                    Color.clear
-                        .frame(height: 180)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+        GeometryReader { geometry in
+            let availableHeight = geometry.size.height
+            
+            ZStack {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        // Top spacing for icons
+                        Color.clear
+                            .frame(height: 60)
+                        
+                        // Balance - scrolls with content
+                        HStack(spacing: 0) {
+                            Text("₿")
+                                .foregroundStyle(.secondary)
+                            Text("\(wallet.balance)")
+                                .monospacedDigit()
+                                .contentTransition(.numericText())
+                        }
+                        .font(.system(size: 72, weight: .bold, design: .rounded))
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 40)
+                        .padding(.bottom, 40)
 
-                    // Add mint or transactions
-                    if !wallet.hasMint {
-                        Section {
+                        // Add mint or transactions
+                        if !wallet.hasMint {
+                            Color.clear
+                                .frame(height: recentActivityTopSpacerHeight(availableHeight: availableHeight))
                             Button {
                                 showMintSetup = true
                             } label: {
                                 Label("Add Mint", systemImage: "plus.circle")
                             }
-                            .listRowBackground(Color.clear)
-                        }
-                    } else {
-                        Color.clear
-                            .frame(height: recentActivityTopSpacerHeight(availableHeight: proxy.size.height))
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
+                            .padding(.top, 40)
+                        } else {
+                            // Dynamic spacer to push Recent Activity to bottom
+                            // This ensures only 4 transactions are visible initially
+                            Color.clear
+                                .frame(height: recentActivityTopSpacerHeight(availableHeight: availableHeight))
+                            
+                            // Recent transactions section
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("Recent activity")
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                    .textCase(nil)
+                                    .padding(.horizontal, 20)
+                                    .padding(.bottom, 8)
 
-                        // Recent transactions section
-                        Section {
-                            if wallet.transactions.isEmpty {
-                                Text("No transactions yet")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.tertiary)
-                                    .listRowBackground(Color.clear)
-                            } else {
-                                ForEach(visibleTransactions) { transaction in
-                                    TransactionRow(transaction: transaction)
-                                        .frame(minHeight: recentActivityRowHeight)
-                                        .listRowBackground(Color.clear)
-                                }
+                                if wallet.transactions.isEmpty {
+                                    Text("No transactions yet")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.tertiary)
+                                        .padding(.horizontal, 20)
+                                        .padding(.vertical, 20)
+                                } else {
+                                    VStack(spacing: 0) {
+                                        ForEach(visibleTransactions) { transaction in
+                                            TransactionRow(transaction: transaction)
+                                                .frame(minHeight: recentActivityRowHeight)
+                                                .padding(.horizontal, 20)
+                                        }
 
-                                if hasMoreTransactions {
-                                    Button("View all") {
-                                        showAllTransactions = true
+                                        if hasMoreTransactions {
+                                            Button("View all") {
+                                                showAllTransactions = true
+                                            }
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                            .buttonStyle(.plain)
+                                            .frame(maxWidth: .infinity, alignment: .center)
+                                            .padding(.top, 8)
+                                            .padding(.bottom, 16)
+                                        }
                                     }
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                    .buttonStyle(.plain)
-                                    .frame(maxWidth: .infinity, alignment: .center)
-                                    .padding(.top, 2)
-                                    .listRowBackground(Color.clear)
                                 }
                             }
-                        } header: {
-                            Text("Recent activity")
-                                .textCase(nil)
-                                .font(.headline)
-                                .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .listRowSeparator(.hidden)
-
+                        
+                        // Bottom spacing - matches fade height so content can scroll past gradient
                         Color.clear
                             .frame(height: recentActivityFadeHeight)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
                     }
                 }
-                .listStyle(.plain)
-                .listSectionSeparator(.hidden)
                 .scrollIndicators(.hidden)
-                .overlay(alignment: .bottom) {
+
+                // Bottom gradient - positioned at screen edge
+                VStack {
+                    Spacer()
                     LinearGradient(
                         colors: [
                             Color(uiColor: .systemBackground).opacity(0),
@@ -101,48 +122,30 @@ struct BalanceView: View {
                     )
                     .frame(height: recentActivityFadeHeight)
                     .allowsHitTesting(false)
-                    .ignoresSafeArea(edges: .bottom)
                 }
-            }
+                .ignoresSafeArea(edges: .bottom)
 
-            // Balance overlay - same position as Send/Receive amount
-            HStack(spacing: 0) {
-                Text("₿")
-                    .foregroundStyle(.secondary)
-                Text("\(wallet.balance)")
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-            }
-            .font(.system(size: 72, weight: .bold, design: .rounded))
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .padding(.top, 104)
-            .allowsHitTesting(false)
-
-            // Scan button - top left
-            VStack {
-                HStack {
-                    topIconButton(systemName: "qrcode.viewfinder") {
-                        showScanner = true
+                // Top icon buttons - sticky
+                VStack {
+                    HStack {
+                        // Scan button - top left
+                        topIconButton(systemName: "qrcode.viewfinder") {
+                            showScanner = true
+                        }
+                        
+                        Spacer()
+                        
+                        // Settings button - top right
+                        topIconButton(systemName: "gearshape") {
+                            showSettings = true
+                        }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    
                     Spacer()
                 }
-                Spacer()
             }
-            .padding(.top, 8)
-            .padding(.leading, 16)
-
-            // Settings button - top right
-            VStack {
-                HStack {
-                    Spacer()
-                    topIconButton(systemName: "gearshape") {
-                        showSettings = true
-                    }
-                }
-                Spacer()
-            }
-            .padding(.top, 8)
-            .padding(.trailing, 16)
         }
         .fullScreenCover(isPresented: $showMintSetup) {
             MintSetupView()
@@ -169,12 +172,15 @@ struct BalanceView: View {
         wallet.transactions.count > maxTransactionsToShow
     }
 
+    /// Calculates the spacer height to position Recent Activity so only 4 transactions are visible initially.
+    /// The remaining transactions are hidden behind the gradient until user scrolls.
     private func recentActivityTopSpacerHeight(availableHeight: CGFloat) -> CGFloat {
-        let targetHeight = balanceSectionHeight
-            + recentActivityHeaderHeight
-            + (recentActivityRowHeight * 4)
-            + recentActivityFadeHeight
-        return max(0, availableHeight - targetHeight)
+        // We want: contentAbove + spacer + header + 4 rows = availableHeight - fadeHeight
+        // So: spacer = availableHeight - fadeHeight - contentAbove - header - (4 rows)
+        let visibleContentHeight = recentActivityHeaderHeight 
+            + (recentActivityRowHeight * CGFloat(initialVisibleTransactions))
+        let spacer = availableHeight - recentActivityFadeHeight - contentAboveRecentActivity - visibleContentHeight
+        return max(0, spacer)
     }
 
     @ViewBuilder
