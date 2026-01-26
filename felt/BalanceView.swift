@@ -15,103 +15,92 @@ struct BalanceView: View {
     @State private var showAllTransactions = false
 
     private let maxTransactionsToShow = 8
-    private let initialVisibleTransactions = 4
     private let recentActivityRowHeight: CGFloat = 56
-    private let recentActivityHeaderHeight: CGFloat = 36
+    private let recentActivityHeaderHeight: CGFloat = 28
     private let recentActivityFadeHeight: CGFloat = 180
-    // Content above Recent Activity: top spacing (60) + balance area (40 + ~80 + 40 = 160)
-    private let contentAboveRecentActivity: CGFloat = 220
+    private let balanceSectionHeight: CGFloat = 180
 
     var body: some View {
-        GeometryReader { geometry in
-            let availableHeight = geometry.size.height
-            
-            ZStack {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        // Top spacing for icons
-                        Color.clear
-                            .frame(height: 60)
-                        
-                        // Balance - scrolls with content
-                        HStack(spacing: 0) {
-                            Text("₿")
-                                .foregroundStyle(.secondary)
-                            Text("\(wallet.balance)")
-                                .monospacedDigit()
-                                .contentTransition(.numericText())
-                        }
-                        .font(.system(size: 72, weight: .bold, design: .rounded))
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 40)
-                        .padding(.bottom, 40)
+        ZStack {
+            GeometryReader { proxy in
+                List {
+                    // Balance - now inside the list so it scrolls
+                    // padding(.top, 104) matches Send/Receive screens exactly
+                    HStack(spacing: 0) {
+                        Text("₿")
+                            .foregroundStyle(.secondary)
+                        Text("\(wallet.balance)")
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                    }
+                    .font(.system(size: 72, weight: .bold, design: .rounded))
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 104)
+                    .padding(.bottom, 20)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
 
-                        // Add mint or transactions
-                        if !wallet.hasMint {
-                            Color.clear
-                                .frame(height: recentActivityTopSpacerHeight(availableHeight: availableHeight))
+                    // Add mint or transactions
+                    if !wallet.hasMint {
+                        Section {
                             Button {
                                 showMintSetup = true
                             } label: {
                                 Label("Add Mint", systemImage: "plus.circle")
                             }
-                            .padding(.top, 40)
-                        } else {
-                            // Dynamic spacer to push Recent Activity to bottom
-                            // This ensures only 4 transactions are visible initially
-                            Color.clear
-                                .frame(height: recentActivityTopSpacerHeight(availableHeight: availableHeight))
-                            
-                            // Recent transactions section
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text("Recent activity")
-                                    .font(.headline)
-                                    .foregroundStyle(.primary)
-                                    .textCase(nil)
-                                    .padding(.horizontal, 20)
-                                    .padding(.bottom, 8)
+                            .listRowBackground(Color.clear)
+                        }
+                    } else {
+                        Color.clear
+                            .frame(height: recentActivityTopSpacerHeight(availableHeight: proxy.size.height))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
 
-                                if wallet.transactions.isEmpty {
-                                    Text("No transactions yet")
-                                        .font(.subheadline)
-                                        .foregroundStyle(.tertiary)
-                                        .padding(.horizontal, 20)
-                                        .padding(.vertical, 20)
-                                } else {
-                                    VStack(spacing: 0) {
-                                        ForEach(visibleTransactions) { transaction in
-                                            TransactionRow(transaction: transaction)
-                                                .frame(minHeight: recentActivityRowHeight)
-                                                .padding(.horizontal, 20)
-                                        }
+                        // Recent transactions section
+                        Section {
+                            if wallet.transactions.isEmpty {
+                                Text("No transactions yet")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.tertiary)
+                                    .listRowBackground(Color.clear)
+                            } else {
+                                ForEach(visibleTransactions) { transaction in
+                                    TransactionRow(transaction: transaction)
+                                        .frame(minHeight: recentActivityRowHeight)
+                                        .listRowBackground(Color.clear)
+                                }
 
-                                        if hasMoreTransactions {
-                                            Button("View all") {
-                                                showAllTransactions = true
-                                            }
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                            .buttonStyle(.plain)
-                                            .frame(maxWidth: .infinity, alignment: .center)
-                                            .padding(.top, 8)
-                                            .padding(.bottom, 16)
-                                        }
+                                if hasMoreTransactions {
+                                    Button("View all") {
+                                        showAllTransactions = true
                                     }
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .buttonStyle(.plain)
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                    .padding(.top, 2)
+                                    .listRowBackground(Color.clear)
                                 }
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        } header: {
+                            Text("Recent activity")
+                                .textCase(nil)
+                                .font(.headline)
+                                .foregroundStyle(.primary)
                         }
-                        
-                        // Bottom spacing - matches fade height so content can scroll past gradient
+                        .listRowSeparator(.hidden)
+
                         Color.clear
                             .frame(height: recentActivityFadeHeight)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                     }
                 }
+                .listStyle(.plain)
+                .listSectionSeparator(.hidden)
                 .scrollIndicators(.hidden)
-
-                // Bottom gradient - positioned at screen edge
-                VStack {
-                    Spacer()
+                .overlay(alignment: .bottom) {
                     LinearGradient(
                         colors: [
                             Color(uiColor: .systemBackground).opacity(0),
@@ -122,28 +111,35 @@ struct BalanceView: View {
                     )
                     .frame(height: recentActivityFadeHeight)
                     .allowsHitTesting(false)
+                    .ignoresSafeArea(edges: .bottom)
                 }
-                .ignoresSafeArea(edges: .bottom)
-
-                // Top icon buttons - sticky
-                VStack {
-                    HStack {
-                        // Scan button - top left
-                        topIconButton(systemName: "qrcode.viewfinder") {
-                            showScanner = true
-                        }
-                        
-                        Spacer()
-                        
-                        // Settings button - top right
-                        topIconButton(systemName: "gearshape") {
-                            showSettings = true
-                        }
+                .overlay(alignment: .topLeading) {
+                    // Scan button - top left
+                    Button {
+                        showScanner = true
+                    } label: {
+                        Image(systemName: "qrcode.viewfinder")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial, in: Circle())
                     }
-                    .padding(.horizontal, 16)
                     .padding(.top, 8)
-                    
-                    Spacer()
+                    .padding(.leading, 16)
+                }
+                .overlay(alignment: .topTrailing) {
+                    // Settings button - top right
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
+                    .padding(.top, 8)
+                    .padding(.trailing, 16)
                 }
             }
         }
@@ -172,42 +168,12 @@ struct BalanceView: View {
         wallet.transactions.count > maxTransactionsToShow
     }
 
-    /// Calculates the spacer height to position Recent Activity so only 4 transactions are visible initially.
-    /// The remaining transactions are hidden behind the gradient until user scrolls.
     private func recentActivityTopSpacerHeight(availableHeight: CGFloat) -> CGFloat {
-        // We want: contentAbove + spacer + header + 4 rows = availableHeight - fadeHeight
-        // So: spacer = availableHeight - fadeHeight - contentAbove - header - (4 rows)
-        let visibleContentHeight = recentActivityHeaderHeight 
-            + (recentActivityRowHeight * CGFloat(initialVisibleTransactions))
-        let spacer = availableHeight - recentActivityFadeHeight - contentAboveRecentActivity - visibleContentHeight
-        return max(0, spacer)
-    }
-
-    @ViewBuilder
-    private func topIconButton(systemName: String, action: @escaping () -> Void) -> some View {
-        if #available(iOS 26, *) {
-            GlassEffectContainer(spacing: 0) {
-                Button(action: action) {
-                    Image(systemName: systemName)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .frame(width: 36, height: 36)
-                }
-                .buttonStyle(.plain)
-                .padding(4)
-                .glassEffect(.regular, in: .circle)
-            }
-        } else {
-            Button(action: action) {
-                Image(systemName: systemName)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .frame(width: 36, height: 36)
-            }
-            .buttonStyle(.plain)
-            .padding(4)
-            .background(.ultraThinMaterial, in: Circle())
-        }
+        let targetHeight = balanceSectionHeight
+            + recentActivityHeaderHeight
+            + (recentActivityRowHeight * 4)
+            + recentActivityFadeHeight
+        return max(0, availableHeight - targetHeight)
     }
 }
 
