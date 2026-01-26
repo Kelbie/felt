@@ -117,22 +117,21 @@ struct BalanceView: View {
                 .allowsHitTesting(false)
                 .ignoresSafeArea(edges: .bottom)
             }
-            .overlay(alignment: .top) {
-                HStack(alignment: .top) {
-                    topIconButton(systemName: "qrcode.viewfinder") {
+            
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
                         showScanner = true
-                    }
-                    Spacer()
-                    topIconButton(systemName: "gearshape") {
-                        showSettings = true
+                    } label: {
+                        Image(systemName: "qrcode.viewfinder")
                     }
                 }
-                .padding(.top, 8)
-                .padding(.horizontal, 16)
-            }
-            .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    EmptyView()
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
                 }
             }
             }
@@ -173,17 +172,15 @@ struct BalanceView: View {
     @ViewBuilder
     private func topIconButton(systemName: String, action: @escaping () -> Void) -> some View {
         if #available(iOS 26, *) {
-            GlassEffectContainer(spacing: 0) {
-                Button(action: action) {
-                    Image(systemName: systemName)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .frame(width: 36, height: 36)
-                }
-                .buttonStyle(.plain)
-                .padding(4)
-                .glassEffect(.regular, in: .circle)
+            Button(action: action) {
+                Image(systemName: systemName)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .frame(width: 36, height: 36)
             }
+            .buttonStyle(.plain)
+            .padding(4)
+            .glassEffect(.regular, in: .circle)
         } else {
             Button(action: action) {
                 Image(systemName: systemName)
@@ -270,11 +267,8 @@ struct MintListView: View {
                 }
 
                 Section {
-                    Button {
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                            showMintSetup = true
-                        }
+                    NavigationLink {
+                        MintSetupView()
                     } label: {
                         Label("Add Mint", systemImage: "plus.circle.fill")
                     }
@@ -282,16 +276,6 @@ struct MintListView: View {
             }
             .navigationTitle("Mints")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .fontWeight(.semibold)
-                    }
-                }
-            }
         }
     }
 

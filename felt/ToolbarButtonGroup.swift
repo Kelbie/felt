@@ -32,76 +32,33 @@ struct ToolbarButtonGroup<SelectionValue: Hashable>: View {
     }
 
     var body: some View {
-        if #available(iOS 26, *) {
-            GlassEffectContainer(spacing: 8) {
-                VStack(spacing: 8) {
-                    ForEach(buttons) { button in
-                        toolbarButtoniOS26(button)
-                    }
-                }
-                .padding(4)
-                .glassEffect(.regular, in: .capsule)
+        VStack(spacing: 6) {
+            ForEach(buttons) { button in
+                toolbarButtonSimple(button)
             }
-        } else {
-            VStack(spacing: 8) {
-                ForEach(buttons) { button in
-                    toolbarButtonLegacy(button)
-                }
-            }
-            .padding(4)
-            .background(.ultraThinMaterial, in: Capsule())
         }
+        .padding(4)
+        .background(.ultraThinMaterial, in: Capsule())
     }
 
-    @available(iOS 26, *)
     @ViewBuilder
-    private func toolbarButtoniOS26(_ button: ToolbarButton) -> some View {
+    private func toolbarButtonSimple(_ button: ToolbarButton) -> some View {
         let isSelected = isButtonSelected(button)
 
         Button {
             if let mappedValue = selectionMap[button.id] {
-                withAnimation(.smooth(duration: 0.2)) {
-                    selection = mappedValue
-                }
+                selection = mappedValue
             }
             button.action()
         } label: {
             Image(systemName: button.icon)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(isSelected ? .primary : .secondary)
-                .frame(width: 38, height: 38)
-                .contentShape(Circle())
-                .background {
-                    Circle()
-                        .fill(.clear)
-                        .glassEffect(isSelected ? .regular.interactive() : .regular, in: .circle)
-                        .matchedGeometryEffect(id: "toolbarSelection", in: toolbarNamespace)
-                }
-        }
-        .buttonStyle(.plain)
-        .sensoryFeedback(.selection, trigger: isSelected)
-    }
-
-    @ViewBuilder
-    private func toolbarButtonLegacy(_ button: ToolbarButton) -> some View {
-        let isSelected = isButtonSelected(button)
-
-        Button {
-            if let mappedValue = selectionMap[button.id] {
-                withAnimation(.smooth(duration: 0.2)) {
-                    selection = mappedValue
-                }
-            }
-            button.action()
-        } label: {
-            Image(systemName: button.icon)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(isSelected ? .primary : .secondary)
-                .frame(width: 34, height: 34)
+                .frame(width: 36, height: 36)
                 .contentShape(Circle())
                 .background {
                     if isSelected {
-                        Circle().fill(.primary.opacity(0.18))
+                        Circle().fill(.primary.opacity(0.25))
                     }
                 }
         }

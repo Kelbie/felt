@@ -17,22 +17,22 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Wallet") {
-                    if let mintURL = wallet.mintURL {
-                        LabeledContent("Mint", value: mintURL)
-                    }
-                    LabeledContent("Balance", value: "₿ \(wallet.balance)")
-
-                    NavigationLink("Mints") {
+                Section("Mints") {
+                    NavigationLink("Manage Mints") {
                         MintListView(showMintSetup: $showMintSetup)
                             .environment(wallet)
                     }
+                    if let mintURL = wallet.mintURL {
+                        LabeledContent("Active Mint", value: mintURL)
+                    }
+                }
 
+                Section("Wallet") {
+                    LabeledContent("Balance", value: "₿ \(wallet.balance)")
                     NavigationLink("View Seed Phrase") {
                         SeedPhraseDetailView()
                             .environment(wallet)
                     }
-
                     NavigationLink("Restore from Seed Phrase") {
                         RestoreDetailView()
                             .environment(wallet)
