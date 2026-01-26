@@ -218,15 +218,15 @@ struct SendView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .sheet(isPresented: $showMintSetup) {
+        .fullScreenCover(isPresented: $showMintSetup) {
             MintSetupView()
         }
-        .sheet(isPresented: $showTokenSheet) {
+        .fullScreenCover(isPresented: $showTokenSheet) {
             if let token = generatedToken {
                 TokenShareSheet(token: token, amount: amountValue)
             }
         }
-        .sheet(isPresented: $showLightningSend) {
+        .fullScreenCover(isPresented: $showLightningSend) {
             LightningSendView(amount: amountValue)
         }
         .sheet(isPresented: $showScanner) {
@@ -278,40 +278,45 @@ struct TokenShareSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 16) {
-                Spacer()
+            ZStack {
+                Color(uiColor: .systemBackground)
+                    .ignoresSafeArea()
+                
+                VStack(spacing: 16) {
+                    Spacer()
 
-                // Amount - large and prominent, above QR
-                HStack(spacing: 0) {
-                    Text("₿")
-                        .foregroundStyle(.secondary)
-                    Text("\(amount)")
-                        .monospacedDigit()
+                    // Amount - large and prominent, above QR
+                    HStack(spacing: 0) {
+                        Text("₿")
+                            .foregroundStyle(.secondary)
+                        Text("\(amount)")
+                            .monospacedDigit()
+                    }
+                    .font(.system(size: 72, weight: .bold, design: .rounded))
+
+                    // QR Code
+                    if let qrImage = generateQRCode(from: token) {
+                        Image(uiImage: qrImage)
+                            .interpolation(.none)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 220, height: 220)
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16)
+                                    .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                            )
+                    }
+
+                    // Token card with expandable text and copy button
+                    TokenCard(token: token)
+                        .padding(.top, 8)
+
+                    Spacer()
                 }
-                .font(.system(size: 56, weight: .bold, design: .rounded))
-
-                // QR Code
-                if let qrImage = generateQRCode(from: token) {
-                    Image(uiImage: qrImage)
-                        .interpolation(.none)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 220, height: 220)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16)
-                                .stroke(Color.primary.opacity(0.1), lineWidth: 1)
-                        )
-                }
-
-                // Token card with expandable text and copy button
-                TokenCard(token: token)
-                    .padding(.top, 8)
-
-                Spacer()
+                .padding(.horizontal, 24)
+                .padding(.bottom, 80)
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 80)
             .navigationTitle("Send")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -345,135 +350,6 @@ struct TokenShareSheet: View {
         }
 
         return UIImage(cgImage: cgImage)
-    }
-}
-
-// MARK: - Expandable Token View
-
-struct ExpandableTokenView: View {
-    let token: String
-    @Binding var isExpanded: Bool
-
-    private let collapsedFontSize: CGFloat = 12
-    private let expandedFontSize: CGFloat = 15
-
-    private var chunks: [String] {
-        token.chunked(into: 4)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if isExpanded {
-                expandedView
-            } else {
-                collapsedView
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                isExpanded.toggle()
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var collapsedView: some View {
-        // Collapsed: first 3 chunks ... last 3 chunks (single line)
-        let firstChunks = chunks.prefix(3).joined(separator: " ")
-        let lastChunks = chunks.suffix(3).joined(separator: " ")
-
-        HStack(spacing: 4) {
-            Text(firstChunks)
-                .fontWeight(.semibold)
-                .foregroundStyle(.primary)
-
-            Text("...")
-                .foregroundStyle(.tertiary)
-
-            Text(lastChunks)
-                .fontWeight(.semibold)
-                .foregroundStyle(.primary)
-        }
-        .font(.system(size: collapsedFontSize, design: .monospaced))
-        .lineLimit(1)
-    }
-
-    @ViewBuilder
-    private var expandedView: some View {
-        // Expanded: first 5 chunks ... last 5 chunks (wrapped to two lines)
-        let firstChunks = Array(chunks.prefix(5))
-        let lastChunks = Array(chunks.suffix(5))
-
-        VStack(alignment: .leading, spacing: 8) {
-            // First line: first 5 chunks + ellipsis
-            HStack(spacing: 5) {
-                ForEach(Array(firstChunks.enumerated()), id: \.offset) { index, chunk in
-                    Text(chunk)
-                        .fontWeight(index < 3 ? .semibold : .regular)
-                        .foregroundStyle(index < 3 ? .primary : .secondary)
-                }
-                Text("...")
-                    .foregroundStyle(.tertiary)
-            }
-
-            // Second line: last 5 chunks
-            HStack(spacing: 5) {
-                ForEach(Array(lastChunks.enumerated()), id: \.offset) { index, chunk in
-                    let isLast = index >= lastChunks.count - 3
-                    Text(chunk)
-                        .fontWeight(isLast ? .semibold : .regular)
-                        .foregroundStyle(isLast ? .primary : .secondary)
-                }
-            }
-        }
-        .font(.system(size: expandedFontSize, design: .monospaced))
-    }
-}
-
-// MARK: - Token Card
-
-struct TokenCard: View {
-    let token: String
-    @State private var isExpanded = false
-    @State private var showingCopied = false
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            ExpandableTokenView(token: token, isExpanded: $isExpanded)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            copyButton
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    @ViewBuilder
-    private var copyButton: some View {
-        Button {
-            UIPasteboard.general.string = token
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                showingCopied = true
-            }
-
-            Task {
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                    showingCopied = false
-                }
-            }
-        } label: {
-            Image(systemName: showingCopied ? "checkmark" : "doc.on.doc")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(showingCopied ? .green : .secondary)
-                .frame(width: 32, height: 32)
-                .contentTransition(.symbolEffect(.replace))
-                .scaleEffect(showingCopied ? 1.1 : 1.0)
-        }
-        .buttonStyle(.plain)
-        .background(.primary.opacity(0.08), in: Circle())
     }
 }
 

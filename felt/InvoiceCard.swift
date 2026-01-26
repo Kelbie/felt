@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 // MARK: - String Extension for Chunking
 
@@ -31,22 +32,34 @@ extension String {
     }
 }
 
-// MARK: - Expandable Invoice View
+// MARK: - Expandable Text View (Generic for invoices, tokens, addresses)
 
-struct ExpandableInvoiceView: View {
-    let invoice: String
+struct ExpandablePaymentText: View {
+    let text: String
     @Binding var isExpanded: Bool
 
     private let collapsedFontSize: CGFloat = 12
     private let expandedFontSize: CGFloat = 15
 
     private var chunks: [String] {
-        invoice.chunked(into: 4)
+        text.chunked(into: 4)
+    }
+    
+    // For short text (like lightning addresses), don't use expandable view
+    private var isShortText: Bool {
+        text.count < 40
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if isExpanded {
+            if isShortText {
+                // Short text - just display it
+                Text(text)
+                    .font(.system(size: collapsedFontSize, design: .monospaced))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+            } else if isExpanded {
                 expandedView
             } else {
                 collapsedView
@@ -54,6 +67,7 @@ struct ExpandableInvoiceView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
+            guard !isShortText else { return }
             withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                 isExpanded.toggle()
             }
@@ -114,19 +128,33 @@ struct ExpandableInvoiceView: View {
     }
 }
 
-// MARK: - Invoice Card
+// MARK: - Legacy Expandable Invoice View (for backward compatibility)
 
-struct InvoiceCard: View {
+struct ExpandableInvoiceView: View {
     let invoice: String
+    @Binding var isExpanded: Bool
+
+    var body: some View {
+        ExpandablePaymentText(text: invoice, isExpanded: $isExpanded)
+    }
+}
+
+// MARK: - Generic Payment Card (for invoices, tokens, addresses)
+
+struct PaymentCard: View {
+    let text: String
+    var showCopyButton: Bool = true
     @State private var isExpanded = false
     @State private var showingCopied = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            ExpandableInvoiceView(invoice: invoice, isExpanded: $isExpanded)
+            ExpandablePaymentText(text: text, isExpanded: $isExpanded)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            copyButton
+            if showCopyButton {
+                copyButton
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -136,7 +164,7 @@ struct InvoiceCard: View {
     @ViewBuilder
     private var copyButton: some View {
         Button {
-            UIPasteboard.general.string = invoice
+            UIPasteboard.general.string = text
             withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
                 showingCopied = true
             }
@@ -160,6 +188,26 @@ struct InvoiceCard: View {
     }
 }
 
+// MARK: - Invoice Card (Legacy, uses PaymentCard)
+
+struct InvoiceCard: View {
+    let invoice: String
+
+    var body: some View {
+        PaymentCard(text: invoice)
+    }
+}
+
+// MARK: - Token Card (uses PaymentCard)
+
+struct TokenCard: View {
+    let token: String
+
+    var body: some View {
+        PaymentCard(text: token)
+    }
+}
+
 // MARK: - Preview
 
 #Preview {
@@ -167,6 +215,10 @@ struct InvoiceCard: View {
         InvoiceCard(invoice: "lnbc1500n1pn4gk7app5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6twvus8g6rfwvs8qun0dfjkxaq")
 
         InvoiceCard(invoice: "lnbc100n1pshort")
+        
+        PaymentCard(text: "user@getalby.com")
+        
+        TokenCard(token: "cashuAeyJ0b2tlbiI6W3sibWludCI6Imh0dHBz")
     }
     .padding()
     .background(Color.black)
