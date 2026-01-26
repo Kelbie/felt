@@ -200,7 +200,7 @@ struct ReceiveTabView: View {
                     // Invoice QR display
                     VStack(spacing: 16) {
                         Spacer()
-                        
+
                         // Amount - large and prominent, above QR
                         if invoiceAmount > 0 {
                             HStack(spacing: 8) {
@@ -212,21 +212,25 @@ struct ReceiveTabView: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
-                        
+
                         // QR Code - centered focal point
                         if let qrImage = generateQRCode(from: invoice) {
                             Image(uiImage: qrImage)
                                 .interpolation(.none)
                                 .resizable()
                                 .scaledToFit()
-                                .frame(maxWidth: 260, maxHeight: 260)
+                                .frame(maxWidth: 240, maxHeight: 240)
                                 .clipShape(RoundedRectangle(cornerRadius: 16))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 16)
                                         .stroke(Color.primary.opacity(0.1), lineWidth: 1)
                                 )
                         }
-                        
+
+                        // Invoice card with expandable address and copy button
+                        InvoiceCard(invoice: invoice)
+                            .padding(.top, 8)
+
                         // Subtle payment status indicator
                         HStack(spacing: 8) {
                             ProgressView()
@@ -236,55 +240,33 @@ struct ReceiveTabView: View {
                                 .font(.caption)
                                 .foregroundStyle(.tertiary)
                         }
-                        .padding(.top, 8)
-                        
+                        .padding(.top, 4)
+
                         Spacer()
-                        
-                        // Icon-only action buttons - circular, Liquid Glass
-                        HStack(spacing: 24) {
-                            if #available(iOS 26, *) {
-                                Button {
-                                    shareInvoice(invoice)
-                                } label: {
-                                    Image(systemName: "square.and.arrow.up")
-                                        .font(.system(size: 18, weight: .medium))
-                                        .frame(width: 50, height: 50)
-                                }
-                                .buttonStyle(.glass)
-                                .buttonBorderShape(.circle)
-                                
-                                Button {
-                                    UIPasteboard.general.string = invoice
-                                } label: {
-                                    Image(systemName: "doc.on.doc")
-                                        .font(.system(size: 18, weight: .medium))
-                                        .frame(width: 50, height: 50)
-                                }
-                                .buttonStyle(.glass)
-                                .buttonBorderShape(.circle)
-                            } else {
-                                Button {
-                                    shareInvoice(invoice)
-                                } label: {
-                                    Image(systemName: "square.and.arrow.up")
-                                        .font(.system(size: 18, weight: .medium))
-                                        .frame(width: 50, height: 50)
-                                        .background(.ultraThinMaterial, in: Circle())
-                                }
-                                .buttonStyle(.plain)
-                                
-                                Button {
-                                    UIPasteboard.general.string = invoice
-                                } label: {
-                                    Image(systemName: "doc.on.doc")
-                                        .font(.system(size: 18, weight: .medium))
-                                        .frame(width: 50, height: 50)
-                                        .background(.ultraThinMaterial, in: Circle())
-                                }
-                                .buttonStyle(.plain)
+
+                        // Share button only
+                        if #available(iOS 26, *) {
+                            Button {
+                                shareInvoice(invoice)
+                            } label: {
+                                Label("Share", systemImage: "square.and.arrow.up")
+                                    .font(.subheadline)
+                                    .frame(width: 140, height: 44)
                             }
+                            .buttonStyle(.glass)
+                            .padding(.bottom, 80)
+                        } else {
+                            Button {
+                                shareInvoice(invoice)
+                            } label: {
+                                Label("Share", systemImage: "square.and.arrow.up")
+                                    .font(.subheadline)
+                                    .frame(width: 140, height: 44)
+                                    .background(.ultraThinMaterial, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.bottom, 80)
                         }
-                        .padding(.bottom, 80)
                     }
                     .padding(.horizontal, 24)
                 } else {
