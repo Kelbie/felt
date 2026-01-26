@@ -31,83 +31,21 @@ extension String {
     }
 }
 
-// MARK: - Flex Wrap Layout
-
-struct FlexWrapLayout: Layout {
-    let spacing: CGFloat
-
-    init(spacing: CGFloat = 4) {
-        self.spacing = spacing
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        return layout(sizes: sizes, in: proposal.width ?? 0).size
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        let offsets = layout(sizes: sizes, in: bounds.width).offsets
-
-        for (offset, subview) in zip(offsets, subviews) {
-            subview.place(at: CGPoint(x: bounds.minX + offset.x, y: bounds.minY + offset.y), proposal: .unspecified)
-        }
-    }
-
-    private func layout(sizes: [CGSize], in width: CGFloat) -> (offsets: [CGPoint], size: CGSize) {
-        var result: [CGPoint] = []
-        var currentPosition: CGPoint = .zero
-        var lineHeight: CGFloat = 0
-        var maxX: CGFloat = 0
-
-        for size in sizes {
-            if currentPosition.x + size.width > width && currentPosition.x > 0 {
-                currentPosition.x = 0
-                currentPosition.y += lineHeight + spacing
-                lineHeight = 0
-            }
-
-            result.append(currentPosition)
-            currentPosition.x += size.width + spacing
-            lineHeight = max(lineHeight, size.height)
-            maxX = max(maxX, currentPosition.x - spacing)
-        }
-
-        let totalSize = CGSize(width: maxX, height: currentPosition.y + lineHeight)
-        return (result, totalSize)
-    }
-}
-
-// MARK: - Indexed Chunk Model
-
-struct IndexedChunk: Hashable {
-    let index: Int
-    let chunk: String
-    let isFirstOrLast: Bool
-}
-
 // MARK: - Expandable Invoice View
 
 struct ExpandableInvoiceView: View {
     let invoice: String
     @Binding var isExpanded: Bool
 
-    private let collapsedFontSize: CGFloat = 13
-    private let expandedFontSize: CGFloat = 14
+    private let collapsedFontSize: CGFloat = 12
+    private let expandedFontSize: CGFloat = 15
 
     private var chunks: [String] {
         invoice.chunked(into: 4)
     }
 
-    private var indexedChunks: [IndexedChunk] {
-        chunks.enumerated().map { index, chunk in
-            let isFirstOrLast = index < 2 || index >= chunks.count - 2
-            return IndexedChunk(index: index, chunk: chunk, isFirstOrLast: isFirstOrLast)
-        }
-    }
-
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 4) {
             if isExpanded {
                 expandedView
             } else {
@@ -124,8 +62,9 @@ struct ExpandableInvoiceView: View {
 
     @ViewBuilder
     private var collapsedView: some View {
-        let firstChunks = chunks.prefix(2).joined(separator: " ")
-        let lastChunks = chunks.suffix(2).joined(separator: " ")
+        // Collapsed: first 3 chunks ... last 3 chunks (single line)
+        let firstChunks = chunks.prefix(3).joined(separator: " ")
+        let lastChunks = chunks.suffix(3).joined(separator: " ")
 
         HStack(spacing: 4) {
             Text(firstChunks)
@@ -145,15 +84,30 @@ struct ExpandableInvoiceView: View {
 
     @ViewBuilder
     private var expandedView: some View {
-        let spacing = expandedFontSize * 0.35
+        // Expanded: first 5 chunks ... last 5 chunks (wrapped to two lines)
+        let firstChunks = Array(chunks.prefix(5))
+        let lastChunks = Array(chunks.suffix(5))
 
-        FlexWrapLayout(spacing: spacing) {
-            ForEach(indexedChunks, id: \.self) { indexedChunk in
-                Text(indexedChunk.chunk)
-                    .foregroundStyle(indexedChunk.isFirstOrLast ? .primary : .secondary)
-                    .fontWeight(indexedChunk.isFirstOrLast ? .semibold : .regular)
-                    .lineLimit(1)
-                    .fixedSize()
+        VStack(alignment: .leading, spacing: 8) {
+            // First line: first 5 chunks + ellipsis
+            HStack(spacing: 5) {
+                ForEach(Array(firstChunks.enumerated()), id: \.offset) { index, chunk in
+                    Text(chunk)
+                        .fontWeight(index < 3 ? .semibold : .regular)
+                        .foregroundStyle(index < 3 ? .primary : .secondary)
+                }
+                Text("...")
+                    .foregroundStyle(.tertiary)
+            }
+
+            // Second line: last 5 chunks
+            HStack(spacing: 5) {
+                ForEach(Array(lastChunks.enumerated()), id: \.offset) { index, chunk in
+                    let isLast = index >= lastChunks.count - 3
+                    Text(chunk)
+                        .fontWeight(isLast ? .semibold : .regular)
+                        .foregroundStyle(isLast ? .primary : .secondary)
+                }
             }
         }
         .font(.system(size: expandedFontSize, design: .monospaced))
@@ -168,14 +122,14 @@ struct InvoiceCard: View {
     @State private var showingCopied = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             ExpandableInvoiceView(invoice: invoice, isExpanded: $isExpanded)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             copyButton
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
     }
 

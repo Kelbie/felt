@@ -19,7 +19,6 @@ struct BalanceView: View {
     private let recentActivityHeaderHeight: CGFloat = 28
     private let recentActivityFadeHeight: CGFloat = 180
     private let balanceSectionHeight: CGFloat = 180
-    private let balanceTopPadding: CGFloat = 104
 
     var body: some View {
         NavigationStack {
@@ -27,18 +26,16 @@ struct BalanceView: View {
                 List {
                 // Balance section
                 Section {
-                    VStack(spacing: 8) {
+                    HStack(spacing: 0) {
+                        Text("₿")
+                            .foregroundStyle(.secondary)
                         Text("\(wallet.balance)")
-                            .font(.system(size: 64, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .contentTransition(.numericText())
-
-                        Text("₿")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
                     }
+                    .font(.system(size: 72, weight: .bold, design: .rounded))
                     .frame(maxWidth: .infinity)
-                    .padding(.top, balanceTopPadding)
+                    .padding(.top, 104)
                     .padding(.bottom, 24)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)

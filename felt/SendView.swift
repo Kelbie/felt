@@ -85,17 +85,15 @@ struct SendView: View {
                         }
                     }
 
-                    VStack(spacing: 4) {
+                    HStack(spacing: 0) {
+                        Text("₿")
+                            .foregroundStyle(.secondary)
                         Text(displayAmount)
-                            .font(.system(size: 72, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .contentTransition(.numericText())
                             .animation(.snappy(duration: 0.2), value: amount)
-
-                        Text("₿")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
                     }
+                    .font(.system(size: 72, weight: .bold, design: .rounded))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .padding(.top, 104)
                 }

@@ -203,23 +203,22 @@ struct ReceiveTabView: View {
 
                         // Amount - large and prominent, above QR
                         if invoiceAmount > 0 {
-                            HStack(spacing: 8) {
-                                Text("\(invoiceAmount)")
-                                    .font(.system(size: 56, weight: .bold, design: .rounded))
-                                    .monospacedDigit()
+                            HStack(spacing: 0) {
                                 Text("₿")
-                                    .font(.title)
                                     .foregroundStyle(.secondary)
+                                Text("\(invoiceAmount)")
+                                    .monospacedDigit()
                             }
+                            .font(.system(size: 56, weight: .bold, design: .rounded))
                         }
 
-                        // QR Code - centered focal point
+                        // QR Code - fixed size, never changes
                         if let qrImage = generateQRCode(from: invoice) {
                             Image(uiImage: qrImage)
                                 .interpolation(.none)
                                 .resizable()
                                 .scaledToFit()
-                                .frame(maxWidth: 240, maxHeight: 240)
+                                .frame(width: 220, height: 220)
                                 .clipShape(RoundedRectangle(cornerRadius: 16))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 16)
@@ -243,32 +242,9 @@ struct ReceiveTabView: View {
                         .padding(.top, 4)
 
                         Spacer()
-
-                        // Share button only
-                        if #available(iOS 26, *) {
-                            Button {
-                                shareInvoice(invoice)
-                            } label: {
-                                Label("Share", systemImage: "square.and.arrow.up")
-                                    .font(.subheadline)
-                                    .frame(width: 140, height: 44)
-                            }
-                            .buttonStyle(.glass)
-                            .padding(.bottom, 80)
-                        } else {
-                            Button {
-                                shareInvoice(invoice)
-                            } label: {
-                                Label("Share", systemImage: "square.and.arrow.up")
-                                    .font(.subheadline)
-                                    .frame(width: 140, height: 44)
-                                    .background(.ultraThinMaterial, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.bottom, 80)
-                        }
                     }
                     .padding(.horizontal, 24)
+                    .padding(.bottom, 80)
                 } else {
                     // Amount entry view
                     Spacer()
@@ -316,17 +292,15 @@ struct ReceiveTabView: View {
             }
 
             if isAmountEntry {
-                VStack(spacing: 4) {
+                HStack(spacing: 0) {
+                    Text("₿")
+                        .foregroundStyle(.secondary)
                     Text(displayAmount)
-                        .font(.system(size: 72, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .animation(.snappy(duration: 0.2), value: amount)
-
-                    Text("₿")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
                 }
+                .font(.system(size: 72, weight: .bold, design: .rounded))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .padding(.top, 104)
             }
