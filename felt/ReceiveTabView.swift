@@ -195,63 +195,82 @@ struct ReceiveTabView: View {
                     .foregroundStyle(.blue)
                     .padding(.top, 16)
                 } else if let invoice {
-                    // QR Code
-                    if let qrImage = generateQRCode(from: invoice) {
-                        Image(uiImage: qrImage)
-                            .interpolation(.none)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 240, height: 240)
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                    }
-
-                    HStack(spacing: 4) {
-                        Text("₿")
-                            .foregroundStyle(.secondary)
-                        Text("\(invoiceAmount)")
-                            .foregroundStyle(.primary)
-                    }
-                    .font(.title3)
-
-                    // Copy button
-                    if #available(iOS 26, *) {
-                        Button {
-                            UIPasteboard.general.string = invoice
-                        } label: {
-                            Label("Copy Invoice", systemImage: "doc.on.doc")
-                                .font(.subheadline)
-                                .frame(width: 180, height: 40)
+                    // Clean invoice display
+                    VStack(spacing: 20) {
+                        Spacer()
+                        
+                        // QR Code - clean, no container
+                        if let qrImage = generateQRCode(from: invoice) {
+                            Image(uiImage: qrImage)
+                                .interpolation(.none)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxWidth: 280, maxHeight: 280)
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16)
+                                        .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                                )
                         }
-                        .buttonStyle(.glass)
-                        .controlSize(.small)
-                    } else {
-                        Button {
-                            UIPasteboard.general.string = invoice
-                        } label: {
-                            Label("Copy Invoice", systemImage: "doc.on.doc")
-                                .font(.subheadline)
-                                .frame(width: 180, height: 40)
-                                .background(.ultraThinMaterial, in: Capsule())
+                        
+                        // Amount
+                        if invoiceAmount > 0 {
+                            HStack(spacing: 6) {
+                                Text("₿")
+                                    .foregroundStyle(.secondary)
+                                Text("\(invoiceAmount)")
+                                    .foregroundStyle(.primary)
+                            }
+                            .font(.title2.bold())
                         }
-                        .buttonStyle(.plain)
+                        
+                        Spacer()
+                        
+                        // Action buttons - native Liquid Glass style
+                        HStack(spacing: 16) {
+                            if #available(iOS 26, *) {
+                                Button {
+                                    shareInvoice(invoice)
+                                } label: {
+                                    Label("Share", systemImage: "square.and.arrow.up")
+                                        .font(.headline)
+                                        .frame(width: 140, height: 50)
+                                }
+                                .buttonStyle(.glass)
+                                
+                                Button {
+                                    UIPasteboard.general.string = invoice
+                                } label: {
+                                    Label("Copy", systemImage: "doc.on.doc")
+                                        .font(.headline)
+                                        .frame(width: 140, height: 50)
+                                }
+                                .buttonStyle(.glass)
+                            } else {
+                                Button {
+                                    shareInvoice(invoice)
+                                } label: {
+                                    Label("Share", systemImage: "square.and.arrow.up")
+                                        .font(.headline)
+                                        .frame(width: 140, height: 50)
+                                        .background(.ultraThinMaterial, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                
+                                Button {
+                                    UIPasteboard.general.string = invoice
+                                } label: {
+                                    Label("Copy", systemImage: "doc.on.doc")
+                                        .font(.headline)
+                                        .frame(width: 140, height: 50)
+                                        .background(.ultraThinMaterial, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.bottom, 80)
                     }
-
-                    // Check payment button
-                    Button {
-                        Task {
-                            await checkPayment()
-                        }
-                    } label: {
-                        if checkingPayment {
-                            ProgressView()
-                        } else {
-                            Text("Check Payment")
-                                .font(.subheadline)
-                        }
-                    }
-                    .foregroundStyle(.secondary)
-                    .disabled(checkingPayment)
-                    .controlSize(.small)
+                    .padding(.horizontal, 24)
                 } else {
                     // Amount entry view
                     Spacer()
@@ -587,7 +606,19 @@ struct ReceiveTabView: View {
         paymentPollTask?.cancel()
         paymentPollTask = nil
     }
-
+    
+    private func shareInvoice(_ invoice: String) {
+        let activityVC = UIActivityViewController(
+            activityItems: [invoice],
+            applicationActivities: nil
+        )
+        
+        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+           let window = windowScene.windows.first,
+           let rootVC = window.rootViewController {
+            rootVC.present(activityVC, animated: true)
+        }
+    }
 
     private func generateQRCode(from string: String) -> UIImage? {
         let context = CIContext()

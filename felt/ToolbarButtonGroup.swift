@@ -64,7 +64,7 @@ struct ToolbarButtonGroup<SelectionValue: Hashable>: View {
         }
         .buttonStyle(.plain)
     }
-
+w
     private func isButtonSelected(_ button: ToolbarButton) -> Bool {
         guard let selection = selection,
               let mappedValue = selectionMap[button.id] else {
