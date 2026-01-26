@@ -332,20 +332,10 @@ struct ReceiveTabView: View {
                     Spacer()
                 }
             } else {
-                GeometryReader { proxy in
-                    let scannerHeight = min(proxy.size.height * 0.6, 460)
-
-                    VStack(spacing: 16) {
-                        InlineScannerView { scannedCode in
-                            handleScannedCode(scannedCode)
-                        }
-                        .frame(height: scannerHeight)
-
-                        Spacer(minLength: 0)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.bottom, 20)
+                InlineScannerView { scannedCode in
+                    handleScannedCode(scannedCode)
                 }
+                .ignoresSafeArea()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -404,11 +394,10 @@ struct ReceiveTabView: View {
     // MARK: - Helper Methods
 
     private func handleScannedCode(_ code: String) {
-        // Check if it's a Cashu token
+        // Check if it's a Cashu token (supports V3: cashuA and V4: cashuB)
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.hasPrefix("cashuA") || trimmed.hasPrefix("cashu") else {
-            // Not a Cashu token
-            errorMessage = "Invalid Cashu token format"
+        guard trimmed.lowercased().hasPrefix("cashu") else {
+            // Not a Cashu token - silently ignore non-cashu QR codes
             return
         }
         
@@ -428,49 +417,64 @@ struct ReceiveTabView: View {
         defer { isDecodingToken = false }
         
         do {
-            // Parse the token
+            // Parse the token using CDK - this handles both V3 (cashuA) and V4 (cashuB) formats
             let token = try Token.fromString(encodedToken: tokenString)
             
-            // Extract token details from the encoded string
-            // Cashu token format: cashuA<base64_json>
-            let tokenPrefix = tokenString.hasPrefix("cashuA") ? "cashuA" : "cashu"
-            let base64Part = String(tokenString.dropFirst(tokenPrefix.count))
+            // Try to extract mint URL and amount
+            // For V3 tokens (cashuA), we need to parse the base64 JSON
+            var mintURL: String?
+            var totalAmount: UInt64 = 0
             
-            guard let data = Data(base64Encoded: base64Part),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let tokenArray = json["token"] as? [[String: Any]],
-                  let firstToken = tokenArray.first,
-                  let mintURL = firstToken["mint"] as? String else {
+            if tokenString.hasPrefix("cashuA") {
+                // V3 token format: cashuA<base64_json>
+                let base64Part = String(tokenString.dropFirst(6)) // Remove "cashuA"
+                
+                if let data = Data(base64Encoded: base64Part),
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let tokenArray = json["token"] as? [[String: Any]],
+                   let firstToken = tokenArray.first {
+                    
+                    mintURL = firstToken["mint"] as? String
+                    
+                    // Calculate total amount from proofs
+                    if let proofs = firstToken["proofs"] as? [[String: Any]] {
+                        for proof in proofs {
+                            if let amount = proof["amount"] as? Int {
+                                totalAmount += UInt64(amount)
+                            } else if let amountStr = proof["amount"] as? String, let amount = UInt64(amountStr) {
+                                totalAmount += amount
+                            }
+                        }
+                    }
+                }
+            } else if tokenString.hasPrefix("cashuB") {
+                // V4 token format - CBOR encoded
+                // CDK handles parsing, but we need a different approach for extracting details
+                // For now, try to get details from the Token object if available
+                // Fallback: show a generic message and let the claim process extract details
+                mintURL = "Unknown mint (V4 token)"
+                totalAmount = 0 // Will be determined on claim
+            }
+            
+            guard let extractedMintURL = mintURL else {
                 await MainActor.run {
                     errorMessage = "Could not extract token details"
                 }
                 return
             }
             
-            // Calculate total amount from proofs
-            var totalAmount: UInt64 = 0
-            if let proofs = firstToken["proofs"] as? [[String: Any]] {
-                for proof in proofs {
-                    if let amount = proof["amount"] as? Int {
-                        totalAmount += UInt64(amount)
-                    } else if let amountStr = proof["amount"] as? String, let amount = UInt64(amountStr) {
-                        totalAmount += amount
-                    }
-                }
-            }
-            
             // Show token details
             await MainActor.run {
                 detectedToken = TokenDetails(
                     amount: totalAmount,
-                    mintURL: mintURL,
+                    mintURL: extractedMintURL,
                     tokenString: tokenString
                 )
                 errorMessage = nil
             }
         } catch {
             await MainActor.run {
-                errorMessage = "Invalid Cashu token format: \(error.localizedDescription)"
+                errorMessage = "Invalid Cashu token: \(error.localizedDescription)"
             }
         }
     }
