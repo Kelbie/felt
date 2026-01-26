@@ -12,6 +12,7 @@ struct SettingsView: View {
     @Environment(WalletManager.self) private var wallet
     @State private var showingRestore = false
     @State private var showingSeed = false
+    @State private var showMintSetup = false
 
     var body: some View {
         NavigationStack {
@@ -21,6 +22,11 @@ struct SettingsView: View {
                         LabeledContent("Mint", value: mintURL)
                     }
                     LabeledContent("Balance", value: "₿ \(wallet.balance)")
+
+                    NavigationLink("Mints") {
+                        MintListView(showMintSetup: $showMintSetup)
+                            .environment(wallet)
+                    }
 
                     NavigationLink("View Seed Phrase") {
                         SeedPhraseDetailView()
@@ -50,6 +56,9 @@ struct SettingsView: View {
                     .buttonStyle(NeutralButtonStyle())
                 }
             }
+        }
+        .fullScreenCover(isPresented: $showMintSetup) {
+            MintSetupView()
         }
     }
 }

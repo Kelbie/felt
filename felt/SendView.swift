@@ -57,24 +57,24 @@ struct SendView: View {
                         if #available(iOS 26, *) {
                             Button {
                                 handleSend()
-                            } label: {
-                                Label(sendButtonLabel, systemImage: "arrow.up")
-                                    .font(.subheadline)
-                                    .frame(width: 200, height: 44)
-                            }
-                            .buttonStyle(.glassProminent)
-                            .controlSize(.small)
-                            .disabled(!canSend)
-                            .opacity(canSend ? 1 : 0.5)
-                            .padding(.bottom, 8)
-                            .safeAreaPadding(.bottom, 24)
+                        } label: {
+                            Label(sendButtonLabel, systemImage: "arrow.up")
+                                .font(.subheadline)
+                                .foregroundStyle(canSend ? .black : .secondary)
+                                .frame(width: 200, height: 44)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .controlSize(.small)
+                        .disabled(!canSend)
+                        .padding(.bottom, 8)
+                        .safeAreaPadding(.bottom, 24)
                         } else {
                             Button {
                                 handleSend()
                             } label: {
-                                Label(sendButtonLabel, systemImage: "arrow.up")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.white)
+                            Label(sendButtonLabel, systemImage: "arrow.up")
+                                .font(.subheadline)
+                                .foregroundStyle(.white)
                                     .frame(width: 200, height: 44)
                                     .background(canSend ? AnyShapeStyle(.primary) : AnyShapeStyle(.primary.opacity(0.3)))
                                     .clipShape(Capsule())

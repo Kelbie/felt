@@ -16,11 +16,15 @@ struct BalanceView: View {
 
     private let maxTransactionsToShow = 6
     private let recentActivityRowHeight: CGFloat = 56
+    private let recentActivityHeaderHeight: CGFloat = 28
     private let recentActivityFadeHeight: CGFloat = 180
+    private let balanceSectionHeight: CGFloat = 180
+    private let balanceTopPadding: CGFloat = 104
 
     var body: some View {
         NavigationStack {
-            List {
+            GeometryReader { proxy in
+                List {
                 // Balance section
                 Section {
                     VStack(spacing: 8) {
@@ -29,12 +33,13 @@ struct BalanceView: View {
                             .monospacedDigit()
                             .contentTransition(.numericText())
 
-                        Text("sats")
+                        Text("₿")
                             .font(.title3)
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 40)
+                    .padding(.top, balanceTopPadding)
+                    .padding(.bottom, 24)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
@@ -51,6 +56,11 @@ struct BalanceView: View {
                         .listRowBackground(Color.clear)
                     }
                 } else {
+                    Color.clear
+                        .frame(height: recentActivityTopSpacerHeight(availableHeight: proxy.size.height))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+
                     // Recent transactions section
                     Section {
                         if wallet.transactions.isEmpty {
@@ -113,13 +123,8 @@ struct BalanceView: View {
                         showScanner = true
                     }
                     Spacer()
-                    VStack(spacing: 8) {
-                        topIconButton(systemName: "building.columns") {
-                            showMintList = true
-                        }
-                        topIconButton(systemName: "gearshape") {
-                            showSettings = true
-                        }
+                    topIconButton(systemName: "gearshape") {
+                        showSettings = true
                     }
                 }
                 .padding(.top, 8)
@@ -129,6 +134,7 @@ struct BalanceView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     EmptyView()
                 }
+            }
             }
         }
         .fullScreenCover(isPresented: $showMintSetup) {
@@ -154,6 +160,14 @@ struct BalanceView: View {
 
     private var hasMoreTransactions: Bool {
         wallet.transactions.count > maxTransactionsToShow
+    }
+
+    private func recentActivityTopSpacerHeight(availableHeight: CGFloat) -> CGFloat {
+        let targetHeight = balanceSectionHeight
+            + recentActivityHeaderHeight
+            + (recentActivityRowHeight * 4)
+            + recentActivityFadeHeight
+        return max(0, availableHeight - targetHeight)
     }
 
     @ViewBuilder
@@ -212,26 +226,45 @@ typealias InvertedButtonStyle = NeutralButtonStyle
 struct MintListView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(WalletManager.self) private var wallet
+    @Query(sort: \Mint.dateAdded, order: .reverse) private var mints: [Mint]
     @Binding var showMintSetup: Bool
 
     var body: some View {
         NavigationStack {
             List {
-                if wallet.hasMint, let mintURL = wallet.mintURL {
-                    Section("Connected Mint") {
-                        HStack {
-                            Image(systemName: "building.columns.fill")
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(mintURL)
-                                    .font(.subheadline)
-                                    .fontWeight(.medium)
-                                Text("₿ \(wallet.balance)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                if mints.isEmpty {
+                    Section {
+                        Text("No mints yet")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Section("Mints") {
+                        ForEach(mints) { mint in
+                            Button {
+                                Task {
+                                    try? await wallet.setMint(mint.url)
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: mint.active ? "building.columns.fill" : "building.columns")
+                                        .foregroundStyle(mint.active ? .primary : .secondary)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(mint.url)
+                                            .font(.subheadline)
+                                            .fontWeight(.medium)
+                                        Text("₿ \(mintBalance(for: mint))")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if mint.active {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(.green)
+                                    }
+                                }
                             }
-                            Spacer()
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(.green)
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -258,6 +291,18 @@ struct MintListView: View {
                             .fontWeight(.semibold)
                     }
                 }
+            }
+        }
+    }
+
+    private func mintBalance(for mint: Mint) -> UInt64 {
+        wallet.transactions.reduce(0) { total, transaction in
+            guard transaction.mintUrl == mint.url else { return total }
+            switch transaction.type {
+            case .received, .minted:
+                return total + transaction.amount
+            case .sent, .melted:
+                return total >= transaction.amount ? total - transaction.amount : 0
             }
         }
     }

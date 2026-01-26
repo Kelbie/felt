@@ -72,12 +72,10 @@ struct ToolbarButtonGroup<SelectionValue: Hashable>: View {
                 .frame(width: 38, height: 38)
                 .contentShape(Circle())
                 .background {
-                    if isSelected {
-                        Circle()
-                            .fill(.clear)
-                            .glassEffect(.regular.interactive(), in: .circle)
-                            .matchedGeometryEffect(id: "toolbarSelection", in: toolbarNamespace)
-                    }
+                    Circle()
+                        .fill(.clear)
+                        .glassEffect(isSelected ? .regular.interactive() : .regular, in: .circle)
+                        .matchedGeometryEffect(id: "toolbarSelection", in: toolbarNamespace)
                 }
         }
         .buttonStyle(.plain)

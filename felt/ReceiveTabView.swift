@@ -269,12 +269,12 @@ struct ReceiveTabView: View {
                         } label: {
                             Label("Create Invoice", systemImage: "bolt.fill")
                                 .font(.subheadline)
+                                .foregroundStyle(amountValue > 0 ? .black : .secondary)
                                 .frame(width: 200, height: 44)
                         }
                         .buttonStyle(.glassProminent)
                         .controlSize(.small)
                         .disabled(amountValue == 0)
-                        .opacity(amountValue == 0 ? 0.5 : 1)
                         .padding(.bottom, 8)
                         .safeAreaPadding(.bottom, 24)
                     } else {
