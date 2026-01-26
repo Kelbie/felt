@@ -341,28 +341,6 @@ struct ReceiveTabView: View {
                         }
                         .frame(height: scannerHeight)
 
-                        if #available(iOS 26, *) {
-                            Button {
-                                handlePasteFromClipboard()
-                            } label: {
-                                Label("Paste from Clipboard", systemImage: "doc.on.clipboard")
-                                    .font(.subheadline)
-                                    .frame(width: 200, height: 44)
-                            }
-                            .buttonStyle(.glass)
-                            .controlSize(.small)
-                        } else {
-                            Button {
-                                handlePasteFromClipboard()
-                            } label: {
-                                Label("Paste from Clipboard", systemImage: "doc.on.clipboard")
-                                    .font(.subheadline)
-                                    .frame(width: 200, height: 44)
-                                    .background(.ultraThinMaterial, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-
                         Spacer(minLength: 0)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -425,13 +403,6 @@ struct ReceiveTabView: View {
 
     // MARK: - Helper Methods
 
-    private func handlePasteFromClipboard() {
-        guard let clipboardContent = UIPasteboard.general.string else { return }
-        
-        let trimmed = clipboardContent.trimmingCharacters(in: .whitespacesAndNewlines)
-        handleScannedCode(trimmed)
-    }
-    
     private func handleScannedCode(_ code: String) {
         // Check if it's a Cashu token
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
