@@ -75,30 +75,32 @@ struct ReceiveTabView: View {
                     .padding(.leading, 16)
                 }
 
-                // Toolbar with selection - top right (paste icon removed)
-                VStack {
-                    HStack {
+                // Toolbar with selection - top right (hidden when showing invoice)
+                if invoice == nil && !isPaid {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            ToolbarButtonGroup(
+                                buttons: [
+                                    ToolbarButton(id: "ecash", icon: "dollarsign.circle") {
+                                        // Selection handled by binding
+                                    },
+                                    ToolbarButton(id: "lightning", icon: "bolt.fill") {
+                                        // Selection handled by binding
+                                    }
+                                ],
+                                selection: $receiveMethod,
+                                selectionMap: [
+                                    "ecash": .ecash,
+                                    "lightning": .lightning
+                                ]
+                            )
+                        }
                         Spacer()
-                        ToolbarButtonGroup(
-                            buttons: [
-                                ToolbarButton(id: "ecash", icon: "dollarsign.circle") {
-                                    // Selection handled by binding
-                                },
-                                ToolbarButton(id: "lightning", icon: "bolt.fill") {
-                                    // Selection handled by binding
-                                }
-                            ],
-                            selection: $receiveMethod,
-                            selectionMap: [
-                                "ecash": .ecash,
-                                "lightning": .lightning
-                            ]
-                        )
                     }
-                    Spacer()
+                    .padding(.top, 8)
+                    .padding(.trailing, 16)
                 }
-                .padding(.top, 8)
-                .padding(.trailing, 16)
             } else {
                 // Empty state when no mint connected
                 emptyStateView
@@ -195,17 +197,29 @@ struct ReceiveTabView: View {
                     .foregroundStyle(.blue)
                     .padding(.top, 16)
                 } else if let invoice {
-                    // Clean invoice display
-                    VStack(spacing: 20) {
+                    // Invoice QR display
+                    VStack(spacing: 16) {
                         Spacer()
                         
-                        // QR Code - clean, no container
+                        // Amount - large and prominent, above QR
+                        if invoiceAmount > 0 {
+                            HStack(spacing: 8) {
+                                Text("\(invoiceAmount)")
+                                    .font(.system(size: 56, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                Text("₿")
+                                    .font(.title)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        
+                        // QR Code - centered focal point
                         if let qrImage = generateQRCode(from: invoice) {
                             Image(uiImage: qrImage)
                                 .interpolation(.none)
                                 .resizable()
                                 .scaledToFit()
-                                .frame(maxWidth: 280, maxHeight: 280)
+                                .frame(maxWidth: 260, maxHeight: 260)
                                 .clipShape(RoundedRectangle(cornerRadius: 16))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 16)
@@ -213,57 +227,59 @@ struct ReceiveTabView: View {
                                 )
                         }
                         
-                        // Amount
-                        if invoiceAmount > 0 {
-                            HStack(spacing: 6) {
-                                Text("₿")
-                                    .foregroundStyle(.secondary)
-                                Text("\(invoiceAmount)")
-                                    .foregroundStyle(.primary)
-                            }
-                            .font(.title2.bold())
+                        // Subtle payment status indicator
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .scaleEffect(0.8)
+                                .tint(.secondary)
+                            Text("Waiting for payment...")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
                         }
+                        .padding(.top, 8)
                         
                         Spacer()
                         
-                        // Action buttons - native Liquid Glass style
-                        HStack(spacing: 16) {
+                        // Icon-only action buttons - circular, Liquid Glass
+                        HStack(spacing: 24) {
                             if #available(iOS 26, *) {
                                 Button {
                                     shareInvoice(invoice)
                                 } label: {
-                                    Label("Share", systemImage: "square.and.arrow.up")
-                                        .font(.headline)
-                                        .frame(width: 140, height: 50)
+                                    Image(systemName: "square.and.arrow.up")
+                                        .font(.system(size: 18, weight: .medium))
+                                        .frame(width: 50, height: 50)
                                 }
                                 .buttonStyle(.glass)
+                                .buttonBorderShape(.circle)
                                 
                                 Button {
                                     UIPasteboard.general.string = invoice
                                 } label: {
-                                    Label("Copy", systemImage: "doc.on.doc")
-                                        .font(.headline)
-                                        .frame(width: 140, height: 50)
+                                    Image(systemName: "doc.on.doc")
+                                        .font(.system(size: 18, weight: .medium))
+                                        .frame(width: 50, height: 50)
                                 }
                                 .buttonStyle(.glass)
+                                .buttonBorderShape(.circle)
                             } else {
                                 Button {
                                     shareInvoice(invoice)
                                 } label: {
-                                    Label("Share", systemImage: "square.and.arrow.up")
-                                        .font(.headline)
-                                        .frame(width: 140, height: 50)
-                                        .background(.ultraThinMaterial, in: Capsule())
+                                    Image(systemName: "square.and.arrow.up")
+                                        .font(.system(size: 18, weight: .medium))
+                                        .frame(width: 50, height: 50)
+                                        .background(.ultraThinMaterial, in: Circle())
                                 }
                                 .buttonStyle(.plain)
                                 
                                 Button {
                                     UIPasteboard.general.string = invoice
                                 } label: {
-                                    Label("Copy", systemImage: "doc.on.doc")
-                                        .font(.headline)
-                                        .frame(width: 140, height: 50)
-                                        .background(.ultraThinMaterial, in: Capsule())
+                                    Image(systemName: "doc.on.doc")
+                                        .font(.system(size: 18, weight: .medium))
+                                        .frame(width: 50, height: 50)
+                                        .background(.ultraThinMaterial, in: Circle())
                                 }
                                 .buttonStyle(.plain)
                             }
