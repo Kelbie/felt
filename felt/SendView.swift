@@ -59,13 +59,14 @@ struct SendView: View {
                     }
 
                     Spacer()
+                        .frame(height: 12)
 
                     // Number pad
                     NumberPad(amount: $amount)
                         .padding(.horizontal, 24)
 
                     Spacer()
-                        .frame(height: 24)
+                        .frame(height: 12)
 
                     // Send button
                     if #available(iOS 26, *) {
@@ -80,7 +81,8 @@ struct SendView: View {
                         .controlSize(.small)
                         .disabled(!canSend)
                         .opacity(canSend ? 1 : 0.5)
-                        .padding(.bottom, 100)
+                        .padding(.bottom, 8)
+                        .safeAreaPadding(.bottom, 24)
                     } else {
                         Button {
                             handleSend()
@@ -94,7 +96,7 @@ struct SendView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(!canSend)
-                        .padding(.bottom, 100)
+                        .padding(.bottom, 36)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -110,16 +112,33 @@ struct SendView: View {
                 // Scan button - top left
                 VStack {
                     HStack {
-                        Button {
-                            showScanner = true
-                        } label: {
-                            Image(systemName: "qrcode.viewfinder")
-                                .font(.title2)
-                                .fontWeight(.medium)
-                                .foregroundStyle(.primary)
-                                .frame(width: 44, height: 44)
+                        if #available(iOS 26, *) {
+                            GlassEffectContainer(spacing: 0) {
+                                Button {
+                                    showScanner = true
+                                } label: {
+                                    Image(systemName: "qrcode.viewfinder")
+                                        .font(.system(size: 15, weight: .medium))
+                                        .foregroundStyle(.primary)
+                                        .frame(width: 36, height: 36)
+                                }
+                                .buttonStyle(.plain)
+                                .padding(4)
+                                .glassEffect(.regular, in: .circle)
+                            }
+                        } else {
+                            Button {
+                                showScanner = true
+                            } label: {
+                                Image(systemName: "qrcode.viewfinder")
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 36, height: 36)
+                            }
+                            .buttonStyle(.plain)
+                            .padding(4)
+                            .background(.ultraThinMaterial, in: Circle())
                         }
-                        .buttonStyle(.plain)
                         Spacer()
                     }
                     Spacer()

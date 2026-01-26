@@ -15,6 +15,8 @@ struct BalanceView: View {
     @State private var showAllTransactions = false
 
     private let maxTransactionsToShow = 6
+    private let recentActivityRowHeight: CGFloat = 56
+    private let recentActivityFadeHeight: CGFloat = 180
 
     var body: some View {
         NavigationStack {
@@ -34,6 +36,8 @@ struct BalanceView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 40)
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                 }
 
                 // Add mint or transactions
@@ -44,29 +48,62 @@ struct BalanceView: View {
                         } label: {
                             Label("Add Mint", systemImage: "plus.circle")
                         }
+                        .listRowBackground(Color.clear)
                     }
                 } else {
                     // Recent transactions section
-                    Section("Recent activity") {
+                    Section {
                         if wallet.transactions.isEmpty {
                             Text("No transactions yet")
                                 .font(.subheadline)
                                 .foregroundStyle(.tertiary)
+                                .listRowBackground(Color.clear)
                         } else {
                             ForEach(visibleTransactions) { transaction in
                                 TransactionRow(transaction: transaction)
+                                    .frame(minHeight: recentActivityRowHeight)
+                                    .listRowBackground(Color.clear)
                             }
 
                             if hasMoreTransactions {
                                 Button("View all") {
                                     showAllTransactions = true
                                 }
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .buttonStyle(.plain)
+                                .listRowBackground(Color.clear)
                             }
                         }
+                    } header: {
+                        Text("Recent activity")
+                            .textCase(nil)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
                     }
+                    .listRowSeparator(.hidden)
+
+                    Color.clear
+                        .frame(height: recentActivityFadeHeight)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
             }
-            .listStyle(.insetGrouped)
+            .listStyle(.plain)
+            .listSectionSeparator(.hidden)
+            .overlay(alignment: .bottom) {
+                LinearGradient(
+                    colors: [
+                        Color(uiColor: .systemBackground).opacity(0),
+                        Color(uiColor: .systemBackground)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: recentActivityFadeHeight)
+                .allowsHitTesting(false)
+                .ignoresSafeArea(edges: .bottom)
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -76,18 +113,14 @@ struct BalanceView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 16) {
-                        Button {
+                    ToolbarButtonGroup(buttons: [
+                        ToolbarButton(id: "mint", icon: "building.columns") {
                             showMintList = true
-                        } label: {
-                            Image(systemName: "building.columns")
-                        }
-                        Button {
+                        },
+                        ToolbarButton(id: "settings", icon: "gearshape") {
                             showSettings = true
-                        } label: {
-                            Image(systemName: "gearshape")
                         }
-                    }
+                    ])
                 }
             }
         }

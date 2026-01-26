@@ -14,21 +14,18 @@ struct MainTabView: View {
             ReceiveTabView()
                 .tabItem {
                     Image(systemName: "arrow.down")
-                    Text("Receive")
                 }
                 .tag(0)
 
             BalanceView()
                 .tabItem {
                     Image(systemName: "house.fill")
-                    Text("Home")
                 }
                 .tag(1)
 
             SendView()
                 .tabItem {
                     Image(systemName: "arrow.up")
-                    Text("Send")
                 }
                 .tag(2)
         }

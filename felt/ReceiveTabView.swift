@@ -266,12 +266,13 @@ struct ReceiveTabView: View {
                 }
 
                 Spacer()
+                    .frame(height: 12)
 
                 NumberPad(amount: $amount)
                     .padding(.horizontal, 24)
 
                 Spacer()
-                    .frame(height: 24)
+                    .frame(height: 12)
 
                 // Create Invoice button
                 if #available(iOS 26, *) {
@@ -286,7 +287,8 @@ struct ReceiveTabView: View {
                     .controlSize(.small)
                     .disabled(amountValue == 0)
                     .opacity(amountValue == 0 ? 0.5 : 1)
-                    .padding(.bottom, 100)
+                    .padding(.bottom, 8)
+                    .safeAreaPadding(.bottom, 24)
                 } else {
                     Button {
                         Task { await createInvoice() }
@@ -299,7 +301,7 @@ struct ReceiveTabView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(amountValue == 0)
-                    .padding(.bottom, 100)
+                    .padding(.bottom, 36)
                 }
             }
 
