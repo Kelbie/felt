@@ -82,7 +82,7 @@ struct ReceiveTabView: View {
                             Spacer()
                             ToolbarButtonGroup(
                                 buttons: [
-                                    ToolbarButton(id: "ecash", icon: "dollarsign.circle") {
+                                    ToolbarButton(id: "ecash", icon: "dollarsign.circle.fill") {
                                         // Selection handled by binding
                                     },
                                     ToolbarButton(id: "lightning", icon: "bolt.fill") {

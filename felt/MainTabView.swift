@@ -36,7 +36,7 @@ struct MainTabView: View {
 
             BalanceView()
                 .tabItem {
-                    Image(systemName: "house.fill")
+                    Image(systemName: "bitcoinsign")
                 }
                 .tag(1)
 

@@ -28,7 +28,7 @@ struct EcashReceiveView: View {
                         .font(.title2)
                         .fontWeight(.semibold)
                 } else {
-                    Image(systemName: "dollarsign.circle")
+                    Image(systemName: "dollarsign.circle.fill")
                         .font(.system(size: 64))
                         .foregroundStyle(.secondary)
 
