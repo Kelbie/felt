@@ -150,10 +150,10 @@ struct SendView: View {
             // Toolbar with selection - top right
             ToolbarButtonGroup(
                 buttons: [
-                    ToolbarButton(id: "ecash", icon: "dollarsign.circle.fill") {
+                    ToolbarButton(id: "ecash", icon: "dollarsign.circle.fill", color: .green) {
                         // Selection handled by binding
                     },
-                    ToolbarButton(id: "lightning", icon: "bolt.fill") {
+                    ToolbarButton(id: "lightning", icon: "bolt.fill", color: .yellow) {
                         // Selection handled by binding
                     }
                 ],

@@ -34,6 +34,7 @@ struct ReceiveTabView: View {
 
     // Ecash receive state
     @State private var tokenSuccess = false
+    @State private var showPasteSuccess = false
 
     var body: some View {
         ZStack {
@@ -82,10 +83,10 @@ struct ReceiveTabView: View {
                             Spacer()
                             ToolbarButtonGroup(
                                 buttons: [
-                                    ToolbarButton(id: "ecash", icon: "dollarsign.circle.fill") {
+                                    ToolbarButton(id: "ecash", icon: "dollarsign.circle.fill", color: .green) {
                                         // Selection handled by binding
                                     },
-                                    ToolbarButton(id: "lightning", icon: "bolt.fill") {
+                                    ToolbarButton(id: "lightning", icon: "bolt.fill", color: .yellow) {
                                         // Selection handled by binding
                                     }
                                 ],
@@ -336,9 +337,62 @@ struct ReceiveTabView: View {
                     handleScannedCode(scannedCode)
                 }
                 .ignoresSafeArea()
+                
+                // Paste button overlay at bottom
+                VStack {
+                    Spacer()
+                    
+                    Button {
+                        pasteTokenFromClipboard()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: showPasteSuccess ? "checkmark" : "doc.on.clipboard")
+                                .contentTransition(.symbolEffect(.replace))
+                            Text(showPasteSuccess ? "Pasted!" : "Paste Token")
+                        }
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                        .background(.ultraThinMaterial, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 100) // Above tab bar
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    
+    private func pasteTokenFromClipboard() {
+        guard let pastedString = UIPasteboard.general.string else { return }
+        
+        let trimmed = pastedString.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        // Check if it's a Cashu token
+        guard trimmed.lowercased().hasPrefix("cashu") else {
+            // Not a Cashu token - could show an error, but for now silently ignore
+            return
+        }
+        
+        // Show paste success animation
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+            showPasteSuccess = true
+        }
+        
+        // Decode and show token details
+        Task {
+            await decodeAndShowTokenDetails(trimmed)
+            
+            // Reset paste button after a moment
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            await MainActor.run {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                    showPasteSuccess = false
+                }
+            }
+        }
     }
 
     // MARK: - Empty State View

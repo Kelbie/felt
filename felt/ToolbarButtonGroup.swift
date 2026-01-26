@@ -8,10 +8,11 @@ import SwiftUI
 struct ToolbarButton: Identifiable, Equatable {
     let id: String
     let icon: String
+    let color: Color?
     let action: () -> Void
 
     static func == (lhs: ToolbarButton, rhs: ToolbarButton) -> Bool {
-        lhs.id == rhs.id && lhs.icon == rhs.icon
+        lhs.id == rhs.id && lhs.icon == rhs.icon && lhs.color == rhs.color
     }
 }
 
@@ -44,6 +45,12 @@ struct ToolbarButtonGroup<SelectionValue: Hashable>: View {
     @ViewBuilder
     private func toolbarButtonSimple(_ button: ToolbarButton) -> some View {
         let isSelected = isButtonSelected(button)
+        let iconColor: Color = {
+            if let color = button.color {
+                return isSelected ? color : .secondary
+            }
+            return isSelected ? .primary : .secondary
+        }()
 
         Button {
             if let mappedValue = selectionMap[button.id] {
@@ -53,7 +60,7 @@ struct ToolbarButtonGroup<SelectionValue: Hashable>: View {
         } label: {
             Image(systemName: button.icon)
                 .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(isSelected ? .primary : .secondary)
+                .foregroundStyle(iconColor)
                 .frame(width: 36, height: 36)
                 .contentShape(Circle())
                 .background {
@@ -91,9 +98,9 @@ extension ToolbarButtonGroup where SelectionValue == String {
             HStack {
                 Spacer()
                 ToolbarButtonGroup(buttons: [
-                    ToolbarButton(id: "scan", icon: "qrcode.viewfinder", action: {}),
-                    ToolbarButton(id: "mint", icon: "building.columns", action: {}),
-                    ToolbarButton(id: "settings", icon: "gearshape", action: {})
+                    ToolbarButton(id: "scan", icon: "qrcode.viewfinder", color: nil, action: {}),
+                    ToolbarButton(id: "mint", icon: "building.columns", color: nil, action: {}),
+                    ToolbarButton(id: "settings", icon: "gearshape", color: nil, action: {})
                 ])
             }
             .padding()

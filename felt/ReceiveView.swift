@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import Combine
 import CoreImage.CIFilterBuiltins
 import CashuDevKit
 import SwiftData

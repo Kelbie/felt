@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import Combine
 import AVFoundation
 import SwiftData
 
@@ -13,10 +14,9 @@ struct ScannerView: View {
     let onScan: ((String) -> Void)?
     
     @State private var scannedCode: String = ""
-    @State private var isAuthorized = false
     @State private var authorizationStatus: AVAuthorizationStatus = .notDetermined
-    @State private var isRequestingPermission = false
     @State private var permissionError: String?
+    @StateObject private var sessionManager = ScannerSessionManager()
     
     init(onScan: ((String) -> Void)? = nil) {
         self.onScan = onScan
@@ -27,8 +27,11 @@ struct ScannerView: View {
             ZStack {
                 if authorizationStatus == .authorized {
                     // Camera preview
-                    CameraPreview(session: makeCaptureSession(), scannedCode: $scannedCode)
+                    ScannerCameraPreview(sessionManager: sessionManager)
                         .ignoresSafeArea()
+                        .onAppear {
+                            sessionManager.startCamera()
+                        }
                     
                     // Overlay with scanning frame
                     VStack {
@@ -123,9 +126,7 @@ struct ScannerView: View {
                             
                             Button("Try Again") {
                                 permissionError = nil
-                                Task {
-                                    await requestCameraPermission()
-                                }
+                                checkAndStartCamera()
                             }
                             .foregroundStyle(.blue)
                             .padding(.top, 16)
@@ -200,116 +201,39 @@ struct ScannerView: View {
                 }
             }
             .onAppear {
-                // Check current authorization status immediately
-                authorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)
+                checkAndStartCamera()
             }
-            .task {
-                await requestCameraPermission()
+            .onDisappear {
+                sessionManager.stop()
             }
-            .onChange(of: scannedCode) { _, newValue in
-                if !newValue.isEmpty {
+            .onReceive(sessionManager.$lastScannedCode) { code in
+                if !code.isEmpty && scannedCode != code {
+                    scannedCode = code
                     handleScannedCode()
                 }
             }
         }
     }
     
-    private func makeCaptureSession() -> AVCaptureSession {
-        let session = AVCaptureSession()
+    private func checkAndStartCamera() {
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        authorizationStatus = status
         
-        guard let videoCaptureDevice = AVCaptureDevice.default(for: .video) else {
-            return session
-        }
-        
-        let videoInput: AVCaptureDeviceInput
-        
-        do {
-            videoInput = try AVCaptureDeviceInput(device: videoCaptureDevice)
-        } catch {
-            return session
-        }
-        
-        if session.canAddInput(videoInput) {
-            session.addInput(videoInput)
-        } else {
-            return session
-        }
-        
-        let metadataOutput = AVCaptureMetadataOutput()
-        
-        if session.canAddOutput(metadataOutput) {
-            session.addOutput(metadataOutput)
-            
-            metadataOutput.setMetadataObjectsDelegate(CaptureDelegate(scannedCode: $scannedCode), queue: DispatchQueue.main)
-            metadataOutput.metadataObjectTypes = [.qr]
-        }
-        
-        return session
-    }
-    
-    private func requestCameraPermission() async {
-        // Prevent multiple simultaneous requests
-        guard !isRequestingPermission else { return }
-        
-        await MainActor.run {
-            isRequestingPermission = true
-            permissionError = nil
-        }
-        
-        // Check current status first
-        let currentStatus = AVCaptureDevice.authorizationStatus(for: .video)
-        
-        // Update state on main thread
-        await MainActor.run {
-            authorizationStatus = currentStatus
-        }
-        
-        // If not determined, request permission with timeout
-        if currentStatus == .notDetermined {
-            // Request permission with timeout using TaskGroup
-            await withTaskGroup(of: Bool.self) { group in
-                // Add permission request
-                group.addTask {
-                    await AVCaptureDevice.requestAccess(for: .video)
-                    return true
-                }
-                
-                // Add timeout
-                group.addTask {
-                    try? await Task.sleep(nanoseconds: 10_000_000_000) // 10 seconds
-                    return false
-                }
-                
-                // Wait for first to complete, then cancel others
-                _ = await group.next()
-                group.cancelAll()
-            }
-            
-            // Re-check status after request (more reliable than trusting the return value)
-            let updatedStatus = AVCaptureDevice.authorizationStatus(for: .video)
-            
-            // Update state after permission request
-            await MainActor.run {
-                if updatedStatus == .notDetermined {
-                    // Still not determined - likely system issue or user dismissed dialog
-                    permissionError = "Camera permission request timed out or was cancelled. Please check Settings > Privacy & Security > Camera to enable access."
-                    authorizationStatus = .denied
-                } else {
-                    authorizationStatus = updatedStatus
-                    isAuthorized = updatedStatus == .authorized
-                    if updatedStatus == .denied {
-                        permissionError = nil // Clear error, show the denied UI instead
+        switch status {
+        case .authorized:
+            sessionManager.startCamera()
+        case .notDetermined:
+            Task {
+                let granted = await AVCaptureDevice.requestAccess(for: .video)
+                await MainActor.run {
+                    authorizationStatus = granted ? .authorized : .denied
+                    if granted {
+                        sessionManager.startCamera()
                     }
                 }
-                isRequestingPermission = false
             }
-        } else {
-            // Already determined, just update the state
-            await MainActor.run {
-                isAuthorized = currentStatus == .authorized
-                isRequestingPermission = false
-                permissionError = nil
-            }
+        default:
+            break
         }
     }
 
@@ -324,47 +248,140 @@ struct ScannerView: View {
     }
 }
 
-// Delegate to handle QR code detection
-class CaptureDelegate: NSObject, AVCaptureMetadataOutputObjectsDelegate {
-    @Binding var scannedCode: String
+// MARK: - Scanner Session Manager
+
+final class ScannerSessionManager: NSObject, ObservableObject, AVCaptureMetadataOutputObjectsDelegate {
+    let session = AVCaptureSession()
+    @Published var lastScannedCode: String = ""
     
-    init(scannedCode: Binding<String>) {
-        _scannedCode = scannedCode
+    private var isConfigured = false
+    
+    func startCamera() {
+        if !isConfigured {
+            configure()
+        }
+        
+        guard isConfigured else { return }
+        
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            if !self.session.isRunning {
+                self.session.startRunning()
+            }
+        }
     }
     
+    func stop() {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            if self.session.isRunning {
+                self.session.stopRunning()
+            }
+        }
+    }
+    
+    private func configure() {
+        guard !isConfigured else { return }
+        
+        session.beginConfiguration()
+        
+        guard let videoCaptureDevice = AVCaptureDevice.default(for: .video) else {
+            session.commitConfiguration()
+            return
+        }
+        
+        let videoInput: AVCaptureDeviceInput
+        
+        do {
+            videoInput = try AVCaptureDeviceInput(device: videoCaptureDevice)
+        } catch {
+            session.commitConfiguration()
+            return
+        }
+        
+        if session.canAddInput(videoInput) {
+            session.addInput(videoInput)
+        } else {
+            session.commitConfiguration()
+            return
+        }
+        
+        let metadataOutput = AVCaptureMetadataOutput()
+        
+        if session.canAddOutput(metadataOutput) {
+            session.addOutput(metadataOutput)
+            metadataOutput.setMetadataObjectsDelegate(self, queue: DispatchQueue.main)
+            metadataOutput.metadataObjectTypes = [.qr]
+        } else {
+            session.commitConfiguration()
+            return
+        }
+        
+        session.commitConfiguration()
+        isConfigured = true
+    }
+    
+    // MARK: - AVCaptureMetadataOutputObjectsDelegate
+    
     func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection) {
-        if let metadataObject = metadataObjects.first,
-           let readableObject = metadataObject as? AVMetadataMachineReadableCodeObject,
-           let stringValue = readableObject.stringValue {
-            scannedCode = stringValue
+        guard let metadataObject = metadataObjects.first,
+              let readableObject = metadataObject as? AVMetadataMachineReadableCodeObject,
+              let stringValue = readableObject.stringValue else {
+            return
+        }
+        
+        // Only update if we have a new code
+        if stringValue != lastScannedCode {
+            lastScannedCode = stringValue
         }
     }
 }
 
-// Camera preview view
-struct CameraPreview: UIViewRepresentable {
-    let session: AVCaptureSession
-    @Binding var scannedCode: String
+// MARK: - Scanner Camera Preview
+
+struct ScannerCameraPreview: UIViewRepresentable {
+    let sessionManager: ScannerSessionManager
     
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView(frame: .zero)
-        
-        let previewLayer = AVCaptureVideoPreviewLayer(session: session)
-        previewLayer.frame = view.bounds
-        previewLayer.videoGravity = .resizeAspectFill
-        view.layer.addSublayer(previewLayer)
-        
-        DispatchQueue.global(qos: .userInitiated).async {
-            session.startRunning()
-        }
-        
+    func makeUIView(context: Context) -> ScannerPreviewView {
+        let view = ScannerPreviewView()
+        view.session = sessionManager.session
         return view
     }
     
-    func updateUIView(_ uiView: UIView, context: Context) {
-        if let previewLayer = uiView.layer.sublayers?.first as? AVCaptureVideoPreviewLayer {
-            previewLayer.frame = uiView.bounds
+    func updateUIView(_ uiView: ScannerPreviewView, context: Context) {
+        // Layout is handled by the view itself
+    }
+}
+
+class ScannerPreviewView: UIView {
+    var session: AVCaptureSession? {
+        didSet {
+            if let session = session {
+                previewLayer.session = session
+            }
         }
+    }
+    
+    private let previewLayer = AVCaptureVideoPreviewLayer()
+    
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        setupPreviewLayer()
+    }
+    
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setupPreviewLayer()
+    }
+    
+    private func setupPreviewLayer() {
+        previewLayer.videoGravity = .resizeAspectFill
+        layer.addSublayer(previewLayer)
+    }
+    
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        previewLayer.frame = bounds
     }
 }
 

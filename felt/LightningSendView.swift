@@ -308,9 +308,23 @@ struct LightningSendView: View {
     }
 
     private func processPayment() async {
-        isProcessing = true
-        errorMessage = nil
-        defer { isProcessing = false }
+        // Guard against reentry or invalid state
+        guard !isProcessing else { return }
+        guard !inputText.isEmpty else {
+            errorMessage = "Please enter an invoice or lightning address"
+            return
+        }
+        
+        await MainActor.run {
+            isProcessing = true
+            errorMessage = nil
+        }
+        
+        defer {
+            Task { @MainActor in
+                isProcessing = false
+            }
+        }
 
         do {
             let paymentRequest: String
@@ -319,19 +333,25 @@ struct LightningSendView: View {
                 // Resolve lightning address to invoice
                 paymentRequest = try await resolveLightningAddress(inputText, amount: amount)
             } else {
-                paymentRequest = inputText
+                paymentRequest = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
             }
             
             try await wallet.melt(invoice: paymentRequest)
-            isSuccess = true
+            
+            await MainActor.run {
+                isSuccess = true
+            }
         } catch {
-            errorMessage = error.localizedDescription
+            await MainActor.run {
+                errorMessage = error.localizedDescription
+            }
         }
     }
     
     private func resolveLightningAddress(_ address: String, amount: UInt64) async throws -> String {
         // Parse lightning address (user@domain.com)
-        let parts = address.split(separator: "@")
+        let trimmedAddress = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let parts = trimmedAddress.split(separator: "@")
         guard parts.count == 2 else {
             throw LightningError.invalidAddress
         }
@@ -340,24 +360,48 @@ struct LightningSendView: View {
         let domain = String(parts[1])
         
         // Fetch LNURL-pay endpoint
-        let wellKnownURL = URL(string: "https://\(domain)/.well-known/lnurlp/\(user)")!
+        guard let wellKnownURL = URL(string: "https://\(domain)/.well-known/lnurlp/\(user)") else {
+            throw LightningError.invalidAddress
+        }
         
-        let (data, _) = try await URLSession.shared.data(from: wellKnownURL)
+        let (data, response) = try await URLSession.shared.data(from: wellKnownURL)
+        
+        // Check HTTP response
+        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
+            throw LightningError.invalidResponse
+        }
+        
         let lnurlResponse = try JSONDecoder().decode(LNURLPayResponse.self, from: data)
         
         // Request invoice from callback
         let amountMsat = amount * 1000 // Convert sats to msats
         guard amountMsat >= lnurlResponse.minSendable && amountMsat <= lnurlResponse.maxSendable else {
-            throw LightningError.amountOutOfRange
+            throw LightningError.amountOutOfRange(min: lnurlResponse.minSendable, max: lnurlResponse.maxSendable)
         }
         
-        var callbackURL = URLComponents(string: lnurlResponse.callback)!
+        guard var callbackURL = URLComponents(string: lnurlResponse.callback) else {
+            throw LightningError.invalidResponse
+        }
         callbackURL.queryItems = (callbackURL.queryItems ?? []) + [URLQueryItem(name: "amount", value: "\(amountMsat)")]
         
-        let (invoiceData, _) = try await URLSession.shared.data(from: callbackURL.url!)
-        let invoiceResponse = try JSONDecoder().decode(LNURLPayInvoiceResponse.self, from: invoiceData)
+        guard let callbackRequestURL = callbackURL.url else {
+            throw LightningError.invalidResponse
+        }
         
-        return invoiceResponse.pr
+        let (invoiceData, invoiceResponse) = try await URLSession.shared.data(from: callbackRequestURL)
+        
+        // Check HTTP response for invoice request
+        guard let invoiceHttpResponse = invoiceResponse as? HTTPURLResponse, invoiceHttpResponse.statusCode == 200 else {
+            throw LightningError.invalidResponse
+        }
+        
+        let invoiceResult = try JSONDecoder().decode(LNURLPayInvoiceResponse.self, from: invoiceData)
+        
+        guard !invoiceResult.pr.isEmpty else {
+            throw LightningError.invalidResponse
+        }
+        
+        return invoiceResult.pr
     }
 }
 
@@ -365,17 +409,22 @@ struct LightningSendView: View {
 
 enum LightningError: LocalizedError {
     case invalidAddress
-    case amountOutOfRange
+    case amountOutOfRange(min: UInt64, max: UInt64)
     case invalidResponse
+    case networkError(String)
     
     var errorDescription: String? {
         switch self {
         case .invalidAddress:
-            return "Invalid lightning address format"
-        case .amountOutOfRange:
-            return "Amount is outside the allowed range"
+            return "Invalid lightning address format. Expected: user@domain.com"
+        case .amountOutOfRange(let min, let max):
+            let minSats = min / 1000
+            let maxSats = max / 1000
+            return "Amount must be between \(minSats) and \(maxSats) sats"
         case .invalidResponse:
             return "Invalid response from lightning address provider"
+        case .networkError(let message):
+            return "Network error: \(message)"
         }
     }
 }
