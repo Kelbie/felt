@@ -100,3 +100,39 @@ enum TransactionType: String, Codable {
     case minted
     case melted
 }
+
+@Model
+final class LightningInvoice {
+    @Attribute(.unique)
+    var id: UUID
+    var paymentRequest: String
+    var quoteId: String
+    var amount: UInt64
+    var createdAt: Date
+    var expiresAt: Date
+    var isPaid: Bool
+    var mintUrl: String?
+    
+    init(paymentRequest: String, quoteId: String, amount: UInt64, expiresAt: Date, mintUrl: String? = nil) {
+        self.id = UUID()
+        self.paymentRequest = paymentRequest
+        self.quoteId = quoteId
+        self.amount = amount
+        self.createdAt = Date()
+        self.expiresAt = expiresAt
+        self.isPaid = false
+        self.mintUrl = mintUrl
+    }
+    
+    var isExpired: Bool {
+        Date() > expiresAt
+    }
+    
+    var isActive: Bool {
+        !isPaid && !isExpired
+    }
+    
+    var timeRemaining: TimeInterval {
+        max(0, expiresAt.timeIntervalSince(Date()))
+    }
+}

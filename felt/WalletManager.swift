@@ -27,6 +27,11 @@ final class WalletManager {
         let descriptor = FetchDescriptor<Transaction>(sortBy: [SortDescriptor(\.timestamp, order: .reverse)])
         return (try? modelContext.fetch(descriptor)) ?? []
     }
+    
+    var lightningInvoices: [LightningInvoice] {
+        let descriptor = FetchDescriptor<LightningInvoice>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        return (try? modelContext.fetch(descriptor)) ?? []
+    }
 
     var activeMnemonic: String? {
         let descriptor = FetchDescriptor<Wallet>(predicate: #Predicate { $0.active })
@@ -130,7 +135,21 @@ final class WalletManager {
         isLoading = true
         defer { isLoading = false }
         
-        return try await activeCDKWallet.mintQuote(amount: Amount(value: amount), description: nil)
+        let quote = try await activeCDKWallet.mintQuote(amount: Amount(value: amount), description: nil)
+        
+        // Save invoice to history - default 1 hour expiry
+        let expiresAt = Date().addingTimeInterval(3600)
+        let invoice = LightningInvoice(
+            paymentRequest: quote.request,
+            quoteId: quote.id,
+            amount: amount,
+            expiresAt: expiresAt,
+            mintUrl: mintURL
+        )
+        modelContext.insert(invoice)
+        try? modelContext.save()
+        
+        return quote
     }
 
     func checkMintQuoteAndMint(quoteId: String) async throws {
@@ -148,10 +167,21 @@ final class WalletManager {
             let totalAmount = mintedProofs.reduce(0) { $0 + $1.amount.value }
             await updateBalance()
             
+            // Mark invoice as paid
+            markInvoiceAsPaid(quoteId: quoteId)
+            
             addTransaction(type: .minted, amount: totalAmount, memo: "Minted via Lightning")
         } catch {
             self.error = error.localizedDescription
             throw error
+        }
+    }
+    
+    private func markInvoiceAsPaid(quoteId: String) {
+        let descriptor = FetchDescriptor<LightningInvoice>(predicate: #Predicate { $0.quoteId == quoteId })
+        if let invoice = try? modelContext.fetch(descriptor).first {
+            invoice.isPaid = true
+            try? modelContext.save()
         }
     }
 

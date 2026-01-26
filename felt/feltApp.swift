@@ -14,6 +14,6 @@ struct feltApp: App {
         WindowGroup {
             ContentView()
         }
-        .modelContainer(for: [Wallet.self, Mint.self, Proof.self, Transaction.self])
+        .modelContainer(for: [Wallet.self, Mint.self, Proof.self, Transaction.self, LightningInvoice.self])
     }
 }

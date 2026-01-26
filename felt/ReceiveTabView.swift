@@ -31,10 +31,16 @@ struct ReceiveTabView: View {
     @State private var checkingPayment = false
     @State private var invoiceAmount: UInt64 = 0
     @State private var paymentPollTask: Task<Void, Never>?
+    @State private var invoiceExpiresAt: Date?
+    @State private var invoiceTimeRemaining: TimeInterval = 0
+    @State private var invoiceTimer: Timer?
 
     // Ecash receive state
     @State private var tokenSuccess = false
     @State private var showPasteSuccess = false
+    
+    // Invoice history
+    @State private var showInvoiceHistory = false
 
     var body: some View {
         ZStack {
@@ -101,6 +107,27 @@ struct ReceiveTabView: View {
                     }
                     .padding(.top, 8)
                     .padding(.trailing, 16)
+                    
+                    // Invoices button - top left (only in lightning mode)
+                    if receiveMethod == .lightning {
+                        VStack {
+                            HStack {
+                                Button {
+                                    showInvoiceHistory = true
+                                } label: {
+                                    Image(systemName: "list.bullet.rectangle")
+                                        .font(.system(size: 15, weight: .medium))
+                                        .foregroundStyle(.primary)
+                                        .frame(width: 44, height: 44)
+                                        .background(.ultraThinMaterial, in: Circle())
+                                }
+                                Spacer()
+                            }
+                            Spacer()
+                        }
+                        .padding(.top, 8)
+                        .padding(.leading, 16)
+                    }
                 }
             } else {
                 // Empty state when no mint connected
@@ -109,6 +136,9 @@ struct ReceiveTabView: View {
         }
         .sheet(isPresented: $showMintSetup) {
             MintSetupView()
+        }
+        .fullScreenCover(isPresented: $showInvoiceHistory) {
+            InvoiceHistoryView()
         }
         .sheet(item: $detectedToken) { tokenDetails in
             TokenDetailsView(tokenDetails: tokenDetails) {
@@ -231,6 +261,14 @@ struct ReceiveTabView: View {
                         InvoiceCard(invoice: invoice)
                             .padding(.top, 8)
 
+                        if invoiceTimeRemaining > 0 {
+                            Text(formattedInvoiceTimeRemaining)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                                .padding(.top, 4)
+                        }
+
                         // Subtle payment status indicator
                         HStack(spacing: 8) {
                             ProgressView()
@@ -240,7 +278,7 @@ struct ReceiveTabView: View {
                                 .font(.caption)
                                 .foregroundStyle(.tertiary)
                         }
-                        .padding(.top, 4)
+                        .padding(.top, 16)
 
                         Spacer()
                     }
@@ -310,6 +348,7 @@ struct ReceiveTabView: View {
         .padding(.bottom, isAmountEntry ? 0 : 60)
         .onDisappear {
             stopPaymentPolling()
+            stopInvoiceCountdown()
         }
     }
 
@@ -535,6 +574,7 @@ struct ReceiveTabView: View {
 
     private func resetLightningState() {
         stopPaymentPolling()
+        stopInvoiceCountdown()
         amount = ""
         invoice = nil
         quoteId = nil
@@ -543,6 +583,8 @@ struct ReceiveTabView: View {
         isPaid = false
         checkingPayment = false
         invoiceAmount = 0
+        invoiceExpiresAt = nil
+        invoiceTimeRemaining = 0
     }
 
     private func createInvoice() async {
@@ -556,12 +598,50 @@ struct ReceiveTabView: View {
             let quote = try await wallet.createMintQuote(amount: amountValue)
             invoice = quote.request
             quoteId = quote.id
+            invoiceExpiresAt = Date().addingTimeInterval(3600)
+            startInvoiceCountdown()
             isLoading = false
             startPaymentPolling()
         } catch {
             errorMessage = error.localizedDescription
             isLoading = false
         }
+    }
+
+    private var formattedInvoiceTimeRemaining: String {
+        let hours = Int(invoiceTimeRemaining) / 3600
+        let minutes = (Int(invoiceTimeRemaining) % 3600) / 60
+        let seconds = Int(invoiceTimeRemaining) % 60
+
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d left", hours, minutes, seconds)
+        } else {
+            return String(format: "%d:%02d left", minutes, seconds)
+        }
+    }
+
+    private func startInvoiceCountdown() {
+        guard let expiresAt = invoiceExpiresAt else { return }
+        invoiceTimeRemaining = max(0, expiresAt.timeIntervalSince(Date()))
+
+        guard invoiceTimeRemaining > 0 else {
+            stopInvoiceCountdown()
+            return
+        }
+
+        invoiceTimer?.invalidate()
+        invoiceTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            guard let expiresAt = invoiceExpiresAt else { return }
+            invoiceTimeRemaining = max(0, expiresAt.timeIntervalSince(Date()))
+            if invoiceTimeRemaining <= 0 {
+                stopInvoiceCountdown()
+            }
+        }
+    }
+
+    private func stopInvoiceCountdown() {
+        invoiceTimer?.invalidate()
+        invoiceTimer = nil
     }
 
     private func checkPayment() async {
