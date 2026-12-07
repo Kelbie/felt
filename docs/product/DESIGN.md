@@ -194,7 +194,9 @@ What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.m
 - Gamified crypto consumer apps (MetaMask, Coinbase Wallet, Trust Wallet)
 - Hero-metric SaaS dashboards
 - Neon-on-black "crypto default" aesthetic
-- Heavy custom branding (mascots, illustrated empty states, signature gradients)
+- Heavy custom branding (mascots, illustrated empty states, signature gradients).
+  *Exception 2026-12-06: the Tulip look (Block confirmation card, the Tulip
+  look).*
 - Liquid chrome and any rendered 3D object (retired 2026-12-06; see The
   No-Chrome Rule, §7)
 
@@ -655,8 +657,9 @@ turning fiat off in Settings clears the entire app uniformly.
 — both the transaction `arrow.triangle.2.circlepath` refresh button and the
 waiting-Cashu-Request `clock` were removed (2026-06-01). Every row's amount
 anchors to the trailing edge so the column reads as one straight vertical line
-down the list. The `Spacer(minLength:)` before the amount column pushes the
-amount right; the trailing edge stays fixed.
+down the list. The title column's flexible frame (scaled `72pt` minimum, `maxWidth: .infinity`)
+pushes the trailing amount column right without a `Spacer`; the trailing edge
+stays fixed.
 
 ## 3. Typography
 
@@ -867,8 +870,9 @@ turning fiat off in Settings clears the entire app uniformly.
 — both the transaction `arrow.triangle.2.circlepath` refresh button and the
 waiting-Cashu-Request `clock` were removed (2026-06-01). Every row's amount
 anchors to the trailing edge so the column reads as one straight vertical line
-down the list. The `Spacer(minLength:)` before the amount column pushes the
-amount right; the trailing edge stays fixed.
+down the list. The title column's flexible frame (scaled `72pt` minimum, `maxWidth: .infinity`)
+pushes the trailing amount column right without a `Spacer`; the trailing edge
+stays fixed.
 
 ## 3. Typography
 
@@ -975,6 +979,11 @@ amount (`AmountLockup` with `isEntry`) is one view per glyph, each named by
 its place in the typing. The digit just typed arrives at the end, the others
 slide aside, and a moved separator blur-replaces. Past full size it is the one
 `Text` with `.numericText` again, so a long amount still scales as a unit.
+
+*Amended 2026-12-07: row amounts (`.amountRow`) omit `.numericText`.* Row
+amounts autoscale (`minimumScaleFactor: 0.3`) to stay on one line at any
+magnitude, and `.minimumScaleFactor < 1` collides with `.numericText`. Rows
+still carry `.monospacedDigit()` and cross-fade unit/privacy swaps as a whole.
 
 **The System-Style Rule.** *Amended 2026-08-03.* Text is applied by role
 (`.cashuText(_:)` / `.cashuAmount(_:value:)`), and roles resolve to named iOS
@@ -1174,18 +1183,23 @@ The canonical list pattern. Defined in
   receive status**.)*
 - **Timestamp**: `.caption`, `Color.secondary`, immediately under the title.
   Formatted with `RelativeDateTimeFormatter(.abbreviated)` ("2 hr ago", "3 d ago").
-- **Trailing amount**: `.system(.body, design: .rounded).weight(.medium)
-  .monospacedDigit()`, `.contentTransition(.numericText(value:))`. Completed
+- **Trailing amount**: `.cashuText(.amountRow)` (`.body`, `.medium`, tabular
+  digits, single line, scales down to `0.3` without `.numericText`). Completed
   incoming → green `+amount`; completed outgoing → unsigned `.primary`; pending
   or expired → unsigned `.secondary`.
-- **Never cut short** *(2026-12-04)*: the amount, its fiat line and the time
-  are never truncated or split mid-number; the title gives way first, ending in
-  an ellipsis. When they can't share a line (the accessibility text sizes on
-  iOS; on Android, whenever the time no longer fits beside the amount, as with
-  a nine-digit amount on a small phone or the largest font), the row stacks:
-  title, time, then the amount and its fiat line at the start, and a stacked
-  iOS amount scales down rather than being cut. iOS `TransactionRowView`,
-  Android `LedgerRowLayout`.
+- **Never cut short** *(2026-12-04, amended 2026-12-07)*: on iOS, a row's shape
+  never depends on its amount. At the seven standard text sizes every row stays
+  horizontal with the amount anchored to the trailing edge, yielding in order:
+  (1) slack between title and amount down to the 14pt stack gap, (2) the title
+  truncates with a tail ellipsis down to a scaled 72pt floor while long
+  timestamps use their short form ("59 min ago" → "59m", "Yesterday 10:42 PM" →
+  "Yesterday", prior-year dates → short numeric date) as soon as the title
+  column narrows past them, and (3) the amount and its fiat line scale down to
+  `0.3` inside their unscaled line boxes. At accessibility text sizes iOS stacks every row
+  uniformly (title, time, then amount and fiat at the leading edge, still
+  scaling to `0.3`). On Android, whenever the time no longer fits beside the
+  amount, as with a nine-digit amount on a small phone or the largest font, the
+  row stacks (`LedgerRowLayout`). iOS `TransactionRowView` and `VaultRow`.
 - **Edges** *(2026-12-04)*: History's and Home's rows run on under the tab bar,
   which fades them itself (Home's top mask reaches under the bar,
   `scrollEdgeFade(underTabBar:)`; it used to stop at the bar and cut the last
@@ -1370,6 +1384,40 @@ contexts.
   Reusable requests retain their stored payment records and show Total received
   when returning to the request.
 
+### QR cells
+
+*(2026-12-07, iOS and Android; the user's pick from prototyped styles: Cells, Bars, Bars
+with the f, and the f drawn three ways.)* Every QR code is drawn in felt's
+cells, not plain squares (`QRStyle` and `QRCode` in `QRCodeView.swift`;
+`QrStyle` and `QrCode` in Android's `QRCodeView.kt`, the same values):
+
+- **Cells:** each dark module a rounded cell 85% of the pitch, corners at
+  28% of its side, black on the white card.
+- **Finders:** the three corner squares keep their seven, five and three
+  module proportions as rounded blocks: the ring's corners at 28% of its
+  side, its hole's at 22%, the inner block's at 28%.
+- **The f:** the app icon's f, set on the code's own grid in a cleared
+  nine-by-nine square at the centre, its bars the cells' weight (85% of
+  the pitch, corners at 28%): the stem, the hook with its tick, and the
+  crossbar, as in the icon. It is drawn only on codes of 33 to 41 modules
+  a side (versions 4 to 6, which covers every address and an address with
+  an amount): smaller codes cannot spare the square, and from version 7 an
+  alignment pattern sits where the f would go. Larger codes are cells
+  without the f.
+- **Error correction is Q** (about 15% recoverable), not M, to cover the f.
+  H was tried and read worse: it packs the same address into more, smaller
+  modules.
+- **Checked against three decoders.** Apple Vision, ZXing and ZBar were run
+  on shrunk, blurred, washed-out, tilted and grainy renders; this style reads
+  as well as plain squares on blur, tilt and grain, and gives ground only at
+  the extremes (about 100px across, nearly washed out). The vault grid's 62%
+  cells, a 75% cell, and a logo pasted at level H all read clearly worse, so
+  keep cells at 85% and the f on the grid. `QRStyleTests` (iOS) and
+  `QRCodeViewTest` (Android, decoded with ZXing) pin the values and decode
+  the drawn code; change the style only with that check.
+- Never invert a payment code (white on black) and never tint it: many
+  wallet scanners cannot read either.
+
 ### On-chain receive status
 
 *Added 2026-10-02; rebuilt 2026-11-29.* An on-chain deposit takes minutes to
@@ -1466,6 +1514,88 @@ pending receipt's amount. The user picked it from four directions prototyped
 side by side (Chain, Chrome, Stack, Symbol), after a screenshot of a wallet that
 shows the next block beside the last three.
 
+*Amended 2026-12-06, the Tulip look (iOS):* in the **Tulip theme** the
+blocks are drawn as tulips. The user picked Bloom from three directions
+prototyped side by side in `dev/tulip` (Chrome, Bloom, Film), as part of a
+rebrand exploration. *(Amended 2026-12-07: it is a theme, chosen in Settings,
+Theme; Blocks, the glass described below, stays the default.)* The geometry,
+timings, words and Reduce Motion behaviour below are unchanged; only the faces
+and the grid's cells are new, and where the bullets below describe glass,
+green and inverted-ink blocks, read the tulip stages here instead:
+
+- **The Theme page** *(2026-12-07, the user's pick, Specimen, from three
+  layouts prototyped side by side: Specimen, Pair, Gallery)*. Settings, Theme
+  pushes it (`ThemeSettingsView`); the row's value is the theme's name. At the
+  top, one live preview: a receipt's block card, 87,400 sat waiting beside the
+  three newest blocks, which lands 700 ms after the page opens and again in
+  each theme picked. Under it the themes as a plain list, each with its app
+  icon drawn in code (`ThemeIconMark`), its name and one line, and a check on
+  the one in use. Then Appearance (System, Light, Dark) as a segmented
+  control, and "The app icon changes with the theme." Picking a theme gives a
+  selection haptic; the preview cross-fades to the new theme over
+  `FeltMotion.crossFade` with a 2 pt blur while the two cards pass, so their
+  different words never ghost (a plain fade under Reduce Motion).
+- **The app icon follows the theme.** Tulip sets the alternate icon
+  `AppIcon-Tulip` (`AppIconSwitcher`): the Squared f, its grid drawn as buds
+  and the f in tulip pink, with dark and tinted versions
+  (`docs/brand/app-icon-tulip*.svg`). iOS confirms the change with its own
+  alert, which no app can hide; it is never asked for under UI tests.
+- The theme reaches every drawing through the environment (`feltTheme`), set
+  at the root from `SettingsManager.theme`; `UITEST_THEME=tulip` draws a
+  catalog page or a UI test in it.
+
+- A waiting payment is a **bud** in `secondarySystemFill` that fills with the
+  tulip's pink from the bottom as its time passes, its amount behind the
+  colour. Your bud fills to the top when its block comes, then **opens into a
+  bloom** as it settles from 1.1: the side petals turn out from 16 degrees on
+  `FeltMotion.blockSettle`, one motion with the settle, never a second beat.
+- A mined block is a **grey bloom** (`systemGray3`/`systemGray4`, a step
+  lighter in dark so it holds against black).
+- Your block is a **pink bloom with a white check**, its stem and leaf a
+  plant's green (`Tulip.leaf`), distinct from the confirmed-state green that
+  still colours the "Yours" label.
+- The vault is a **closed bud** in the inverted ink with a padlock in the
+  background colour.
+- The 79 secrets (guarding grid, the empty vault's padlock grid and the
+  search) are **buds in rows** instead of rounded squares, at the same pitch;
+  a blinking bud and the padlock lighting up blush pink.
+- The four read apart by shape, not colour alone: an outlined bud, an open
+  grey bloom, an open bloom with a check, a solid bud with a lock.
+- *Extended 2026-12-07 to the drawings main gained since:*
+  - **Home's newest blocks** are the same buds and grey blooms. A found next
+    bud fills to the top, then opens into a grey bloom over a still copy of
+    itself, full, on `blockTurn`: the petals turn out with the turn, one
+    motion.
+  - **The check grid** (the sent screen, the vault's end) is buds; the check's
+    cells open into small pink blooms (`Tulip.bloomCell`) as they light, in
+    stroke order and growing 1.3 times as before, so the check reads by shape
+    as well as colour. The search's found nine open the same way. The
+    "Confirmed" title keeps the confirmed-state green.
+  - **Send's empty state** is an empty bud with the Send arrow on its face at
+    55% ink, its stem and leaf grey, in the whole 140pt frame (a tulip is
+    narrower than a block). Nothing rises in it and nothing moves.
+  - **The Scan block** keeps its square QR cells, since it must read as a QR;
+    the colour that passes up through it is the bud's pink.
+  - Left as they are: the Receive tab's QR (it has to scan), Espresso's mark
+    (their brand, not ours) and the app icon.
+- **The settled bloom stands on a Riso print** (*picked 2026-12-06 from the
+  prototypes: Window, then Print, then Riso*): archive film of tulips as a
+  two-ink halftone, 132pt square behind the 72pt bloom, slightly out of
+  register. Light prints pink and grey on white from the pink tulips; dark
+  prints white with a trace of pink on black from the black and white ones.
+  Each dot is sized by the film's brightness at that spot, the print fades to
+  nothing at its rim, and the film runs at half speed. Reduce Motion, Low
+  Power Mode and UI tests show one still frame. Footage only ever sits behind
+  the bloom, never behind a number (`RisoPrint.swift`).
+- **No footage is committed.** `dev/tulip/fetch-footage.sh` copies the two
+  clips into the gitignored `ios/felt/Resources/TulipFootage/`; a build
+  without them shows the bloom alone. They stay out of the repository and of
+  any release until each archive source's rights are confirmed.
+- Rules this bends, on purpose: the semantic-only palette (tulip pink and the
+  leaf green are brand colours, defined in `Tulip` in
+  `BlockConfirmationCard.swift`), the One Green Rule (green on stems and
+  leaves), and "no illustration" (every block is now a drawing).
+
 - **Where:** the vault screen at every stage, every transaction's receipt
   (*amended 2026-12-06: not only a pending one; the card replaced the
   receipt's Status and Date rows and its 64pt green check*), and the Receive tab once a
@@ -1483,7 +1613,7 @@ shows the next block beside the last three.
   the bitcoin is protected, the strip gives way to the **guarding grid**
   (below), and once it has left after the bitcoin came back, to the **check
   grid**, landed (below): the grid that held the padlock ends on a check. The scenes cross-fade with a slight settle on
-  `CashuMotion.blockScene`; the next scene comes in once the leaving one has
+  `FeltMotion.blockScene`; the next scene comes in once the leaving one has
   gone. The user chose each from side-by-side prototypes (2026-12-06).
 - **The strip:** four blocks. While the payment waits, the first is the payment
   itself, set 10pt further apart, labelled "Yours" ("Into vault", "Out of
@@ -1620,7 +1750,52 @@ shows the next block beside the last three.
   Why: blocks have no schedule; ten minutes is an average, so "late" or a full
   block would claim a promise the network never made.
   <!-- 2026-12-06: "if it takes longer than 10 minutes we will just say soon right?" -->
-- **Android:** not yet. See the parity checklist.
+- **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
+
+### Live Activity
+
+*Added 2026-12-07, iOS.* A payment on its way, on the Lock Screen and in the
+Dynamic Island, until six blocks are on it (PRODUCT.md, Live Activity). The
+user picked **Digits** from a round of three (Chain, Count, Grid), then three
+riffs on Grid (Digits, Check, Six blocks), then three compact islands (f mark,
+Amount, Meter), then three ways to size the count beside the f (**Matched**,
+Pair, Typed). Prototype: `dev/prototypes/live-activity`. Drawn by
+`feltLiveActivity`; the words are worked out in the app
+(`PaymentActivityContent`, tested in `PaymentActivityContentTests`), so the
+extension only draws.
+
+- **The count in the vault's grid.** The 79 cells (62% of the pitch, corners
+  at 28%), at 26% ink. While the payment waits, rows fill from the bottom as
+  its time passes, at 50% ink, as the sent screen's check grid does. In a
+  block, the count lights in green cells, 1 to 6, in a five by seven digit in
+  columns 2 to 6, rows 1 to 7, each lit cell grown 1.3 times. There is **no
+  check**: the check keeps the one meaning it has on the sent screen, in a
+  block. It ends on a green 6 and "Settled".
+- **Lock Screen:** the grid (99 pt) beside the block card's words: the stage
+  (`headline`), its one number under it (`subheadline`, medium, secondary,
+  tabular; the caution colour when late), and the payment 6 pt under that
+  (`subheadline`, secondary, two lines). On the system's own material: felt
+  draws no glass of its own.
+- **Compact island:** felt's own mark on the left, the app icon's f over its
+  grid, without the tile (24 pt). On the right the count, its digit drawn in
+  a **three by five face as tall as "of 6"** beside it, so "2 of 6" reads as
+  one line (15 pt semibold, secondary). While a sent payment waits, only when
+  it is due, "4 min", or "late" in the caution colour; a received one, "0 of
+  6".
+- **Expanded island:** the grid beside the words. The amount is said once, in
+  the line under the stage, never also in the top corner.
+- **Small circle** (two activities): the five by seven digit alone.
+- **Motion:** a new digit lights cell by cell, top to bottom, 40 ms apart,
+  each turning green and growing on the strong ease-out over 240 ms (the
+  check grid's `blockTurn` and `rowStagger`). The count rolls
+  (`.contentTransition(.numericText())`); the words cross-fade. Every change
+  stays well inside the two seconds iOS gives a Live Activity update. Reduce
+  Motion: nothing grows, one 200 ms fade.
+- **Stale:** once iOS marks it out of date, the number says something still
+  true ("due 10:48") and the payment's line says "Last checked at 10:42".
+  Why: felt updates it only when it can ask its own server; a frozen "in 6
+  min" would be a lie.
+  <!-- 2026-12-07: feedback "It would be great to have Live Activity support on iOS to track the confirmation status of transaction (until they reach 6 confirmations)"; "i kind of like grid"; "i like digits still the most but this feels a bit empty the home screen dynamic island design"; "i think the first one feels closest to right. expect that the don't need to show the sats amount twice when the dynamic island is expanded. i dont like how its on the top right"; "the green pixelated numbers like 2 of 6 in the dynamic island are much larger than the last number that it looks a bit goofy"; "i like matched. i think this is good." -->
 
 ### Empty states
 
@@ -1638,7 +1813,7 @@ shows the next block beside the last three.
   first sync answers, the four shapes stand faint with no words and fill in
   where they stand. No entrance: Home opens many times a day. When the next
   block is found its words change at once ("just now"), it tops up
-  (`CashuMotion.blockTopUp`), and 150 ms in the mined block fades in over a
+  (`FeltMotion.blockTopUp`), and 150 ms in the mined block fades in over a
   still copy of the full glass (`blockTurn`), so the cross-fade never dips to
   the page. After `blockFoundHold` the chain moves right on `blockSlide`
   from the right end: the oldest leaves on `reflow`, then each newer block
@@ -1662,14 +1837,14 @@ shows the next block beside the last three.
   "Enter an amount" in Continue's place (`flatSheetSecondaryButton`). The
   amount stays where it is, and the empty face drops "₿0 available" because
   the amount already says zero. Enter an amount cross-fades to the keypad
-  (`CashuMotion.crossFade`); leaving the tab with nothing typed brings the
+  (`FeltMotion.crossFade`); leaving the tab with nothing typed brings the
   empty state back. Nothing moves, on arrival or after: the Send tab opens as
   often as Home. The user picked Still from three readings of the block
   (Still, Lit line, Hollow) in `dev/prototypes/send-empty-state`.
   Why: at zero the keypad offers nothing to do; the user wanted an empty
   state that keeps the zero and the way to enter an amount.
   <!-- 2026-12-06: "if someone has 0 bitcoin and they land on send we should just show them 0 here like this with the option to enter an amount. its an empty state."; picked Block, then "i like still" -->
-- **Android:** not yet. See the parity checklist.
+- **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
 
 ### Espresso's check
 
@@ -1709,7 +1884,7 @@ refinements, after a review that argued against the endless turn.
   to full (opacity over 0.42 s ease-out; scale from 0.9 and a 10° turn over
   0.7 s on a strong ease-out) and tints the section Espresso's cream. It turns
   once every 140 s while on screen, drawn 20 times a second
-  (`CashuMotion.espressoGlowFrameInterval`): a frame moves its edge about a
+  (`FeltMotion.espressoGlowFrameInterval`): a frame moves its edge about a
   quarter of a point, so the blurred mark is not redrawn at the display's
   full rate for a change nobody can see. Reduce Motion: no turn, no scale or
   turn on opening, only the fade.
@@ -1729,7 +1904,7 @@ refinements, after a review that argued against the endless turn.
   this record existed are registered once per run from the wallet's own
   payments. A listing whose checks felt cannot read says "Couldn't read
   Espresso's checks", with no glow: never passed on nothing.
-- **Android:** not yet. See the parity checklist.
+- **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
 
 ### Notifications
 
@@ -2207,7 +2382,7 @@ code must be).
    retired; the 2026-10-01 notes describe what ships.)*
 
 9. **Block arrival** *(added 2026-12-06, the block confirmation card)* — the
-   blocks of the strip slide to their new places on `CashuMotion.blockSlide`
+   blocks of the strip slide to their new places on `FeltMotion.blockSlide`
    (`.smooth(0.6)`), each `blockCascade` (45 ms) after the one before it. A new
    block comes in from the leading edge, 46pt out, from 0.9 scale and
    transparent; one that leaves a waiting payment out comes from behind it. The
@@ -2221,9 +2396,9 @@ code must be).
    secrets flicker five times slower. None of the eight fit: this is the one
    place a row of objects re-orders itself while the user watches, because a
    block arrived.
-10. **Copy reading** *(added 2026-12-06, iPhone only for now)* — copying the
+10. **Copy reading** *(added 2026-12-06; on Android since 2026-12-07)* — copying the
    Receive tab's address (Copy, a tap on the code, a tap on the address, or
-   the code's menu) reads it once: the code's squares open into the rounded
+   the code's menu) reads it once: the code's cells shrink into the
    cells of the vault's padlock grid row by row from the top, while the
    address's groups light one after another, left to right, a soft
    `tertiarySystemFill` behind each and its ink at full strength, then settle
@@ -2235,17 +2410,25 @@ code must be).
    haptic is a Core Haptics ratchet, one faint transient per group as it
    starts to light (intensity 0.28, the last 0.5, sharpness 0.85), in place
    of the stock success notification. Copy's word gives way to "Copied" with
-   no check, the old word blurring out on `CashuMotion.labelOut` (0.16 s) and
+   no check, the old word blurring out on `FeltMotion.labelOut` (0.16 s) and
    the new one coming into focus on `labelIn` (0.26 s, 0.06 s later). A copy
    while the reading runs copies again and keeps "Copied" up, but never
-   restarts the reading or its ticks. The code is drawn module by module only
-   while it is read; at rest it is the plain image. Reduce Motion: nothing is
+   restarts the reading or its ticks. At rest the code is its cells at 85% of the
+   pitch (QR cells, §5); the finders and the f stay still while it is read. Reduce Motion: nothing is
    read, one light impact plays and the word fades. Values live in
-   `CashuMotion.CopyReading`, pinned by `CopyReadingTests`. None of the nine
+   `FeltMotion.CopyReading`, pinned by `CopyReadingTests`. None of the nine
    above fit: this is the one moment the code and the address are shown to be
    the same thing, and the user picked it from prototyped directions
-   (Read-through, over Dot check, Cells and Read-back). Android still swaps
-   its word with the stock haptic; see the parity checklist.
+   (Read-through, over Dot check, Cells and Read-back). Android reads the
+   same way on the same clock, its ticks a `VibrationEffect` composition of
+   low ticks (one light tick where the phone has none).
+
+*(2026-12-07: switching between Receive, the wallet and Send is left to the
+system. On iOS 26 the tab view already cross-fades the outgoing tab into the
+incoming one in about a tenth of a second, which is as much motion as a switch
+made dozens of times a day should carry. A second fade on top was built,
+filmed and removed: it made the outgoing tab linger as a ghost under the
+incoming one. Add no tab transition of felt's own, no slide, scale or blur.)*
 
 **Allowed easings.** `.smooth(duration:)` for entrances and reflows.
 `.snappy(duration:)` for state flips and presses (.09 / .18 / .25 / .28 / .35
@@ -2253,7 +2436,7 @@ are the canonical durations). `.easeInOut(duration: 0.2–0.3)` for
 cross-fades and value-driven container animations.
 `.spring(response: 0.5, dampingFraction: 0.7)` for the celebration only.
 `.linear(duration: 2).repeatForever()` for the ActivityOrb rotation only, and
-`CashuMotion.blockFill` (linear) for a waiting block's liquid, which is a clock.
+`FeltMotion.blockFill` (linear) for a waiting block's liquid, which is a clock.
 *(2026-12-06: `blockScene`, `.smooth(0.5)`, for the strip giving way to the
 settled block or the vault's guarding grid. The guarding grid's blink and
 lock-in are drawn frame by frame for one pulse per block and stop between
@@ -2261,7 +2444,7 @@ blocks.)*
 No bounce, no elastic, no custom cubic-bezier, no `.interactiveSpring`.
 
 *(2026-11-26: these values now live in
-`ios/CashuWallet/DesignSystem/CashuMotion.swift` as named roles: `press`,
+`ios/felt/DesignSystem/FeltMotion.swift` as named roles: `press`,
 `flip`, `settle`, `reflow`, `crossFade`, `stepSwap`, `reducedFade`,
 `valueRoll`, `celebration`, `toastEnter` and `toastExit`. A call site names a
 role, and `MotionGuardTests` keeps hand-typed curves from spreading. Two values

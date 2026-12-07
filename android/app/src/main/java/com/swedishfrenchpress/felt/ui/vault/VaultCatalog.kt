@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.vault
 
+import com.swedishfrenchpress.felt.ui.debug.CatalogDataStore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,7 +10,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.DateDisplay
@@ -40,10 +51,19 @@ enum class VaultCatalogPage(val id: String) {
     MovingInLate("vault-moving-in-late"),
     Protected("vault-protected"),
     ProtectedNotice("vault-protected-notice"),
+
+    /** Five blocks after the vault's own: its block has left the strip, and the guarding grid stands. */
+    Guarding("vault-guarding"),
     Opening("vault-opening"),
     Sending("vault-sending"),
     MovingOut("vault-moving-out"),
-    MovedOut("vault-moved-out");
+    MovedOut("vault-moved-out"),
+
+    /** Four blocks after the one that brought it back: the check grid. */
+    Settled("vault-settled"),
+
+    /** The vault to tap through on a made-up chain, where a block comes a few seconds after each payment. */
+    Demo("vault-demo");
 
     companion object {
         fun fromId(id: String?): VaultCatalogPage? = entries.firstOrNull { it.id == id?.trim()?.lowercase() }
@@ -55,27 +75,70 @@ internal object VaultSamples {
     private const val ADDRESS = "bc1qk22h05n5y69jze40e8m8sventx4kqec7y9gtq568aezfzqqmvkzqjdvp9f"
     private const val MINUTE = 60_000L
 
-    fun status(stage: VaultStatus.Stage, nowMillis: Long, sentMinutesAgo: Long? = null): VaultStatus {
+    /** The newest block on the made-up chain. */
+    const val TIP = SampleActivityData.SAMPLE_TIP
+
+    /** A payment in at the top of a fee spike. */
+    private const val SPIKE_FEE = 4_180_000L
+
+    /** A payment stuck for three days. */
+    private const val STUCK_MINUTES = 3 * 24 * 60L
+
+    fun status(
+        stage: VaultStatus.Stage,
+        nowMillis: Long,
+        sentMinutesAgo: Long? = null,
+        tip: Long = TIP,
+        data: SampleActivity = SampleActivity.Demo,
+    ): VaultStatus {
         val waits = stage == VaultStatus.Stage.MovingIn || stage == VaultStatus.Stage.MovingOut
-        val ago = sentMinutesAgo ?: if (stage == VaultStatus.Stage.MovingIn) 6L else 2L
+        // Worst: everything there is, moved at the top of a fee spike. One:
+        // the least a vault takes. Empty: no fee known, no wait known. Many:
+        // waiting for days, or locked a thousand blocks ago (iOS `VaultSamples`).
+        val amount = when (data) {
+            SampleActivity.Worst -> SampleActivityData.ALL_THE_BITCOIN
+            SampleActivity.One -> 10_000L
+            else -> 15_000L
+        }
+        val fee = when (data) {
+            SampleActivity.Worst -> 530_000L
+            SampleActivity.Empty -> 0L
+            else -> 2_122L
+        }
+        val ago = if (data == SampleActivity.Huge) STUCK_MINUTES else sentMinutesAgo ?: 4L
+        val held = if (data == SampleActivity.Huge) 1_000L else 1L
+        // The vault's blocks on the made-up chain: in a block ago, back in the newest.
+        val inHeight = when (stage) {
+            VaultStatus.Stage.MovingIn -> null
+            VaultStatus.Stage.Protected, is VaultStatus.Stage.Opening, VaultStatus.Stage.Sending -> tip - held
+            VaultStatus.Stage.MovingOut -> tip - held - 1
+            VaultStatus.Stage.MovedOut -> tip - held - 2
+        }
         return VaultStatus(
             stage = stage,
             payment = if (waits) {
                 VaultStatus.Payment(
                     id = TXID,
                     sentAtMillis = nowMillis - ago * MINUTE,
-                    fee = if (stage == VaultStatus.Stage.MovingIn) 153L else 2_122L,
-                    usualWaitMillis = 10 * MINUTE,
+                    fee = when {
+                        data == SampleActivity.Empty -> 0L
+                        stage != VaultStatus.Stage.MovingIn -> fee
+                        data == SampleActivity.Worst -> SPIKE_FEE
+                        else -> 153L
+                    },
+                    usualWaitMillis = (10 * MINUTE).takeIf { data != SampleActivity.Empty },
                 )
             } else {
                 null
             },
             spendId = TXID.takeIf { stage == VaultStatus.Stage.MovingOut || stage == VaultStatus.Stage.MovedOut },
-            amount = 15_000L,
-            fee = 2_122L,
+            amount = amount,
+            fee = fee,
             address = ADDRESS,
             expectedTries = VaultManager.LEVEL.expectedTries,
             forgeryBits = VaultManager.LEVEL.forgeryBits,
+            inHeight = inHeight,
+            outHeight = tip.takeIf { stage == VaultStatus.Stage.MovedOut },
         )
     }
 }
@@ -83,6 +146,8 @@ internal object VaultSamples {
 @Composable
 fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () -> Unit) {
     val now = remember { System.currentTimeMillis() }
+    // Flipped by the debug picker at the bottom of the screen.
+    val data = CatalogDataStore.data
     val formatter = remember { AmountFormatter() }
     val sats: (Long) -> String = { formatter.formatWalletSats(it, useBitcoinSymbol) }
 
@@ -97,8 +162,9 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
     )
 
     @Composable
-    fun vault(status: VaultStatus, notice: String? = null) = VaultView(
+    fun vault(status: VaultStatus, notice: String? = null, tip: Long = VaultSamples.TIP) = VaultView(
         status = status,
+        blocks = SampleActivityData.blocks(now, tip),
         notice = notice,
         explorerUrl = "https://mempool.space".takeIf { status.payment != null },
         publicListUrl = VaultExplainer.publicListUrl(status.spendId),
@@ -129,12 +195,12 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
                 VaultStatus.Stage.MovingOut,
             )
             stages.forEach { stage ->
-                val status = stage?.let { VaultSamples.status(it, now) }
+                val status = stage?.let { VaultSamples.status(it, now, data = data) }
                 VaultRow(status = status, amount = status?.let { sats(it.amount) }, amountHidden = false, onClick = {})
             }
             VaultRow(
-                status = VaultSamples.status(VaultStatus.Stage.Protected, now),
-                amount = sats(15_000L),
+                status = VaultSamples.status(VaultStatus.Stage.Protected, now, data = data),
+                amount = sats(VaultSamples.status(VaultStatus.Stage.Protected, now, data = data).amount),
                 amountHidden = true,
                 onClick = {},
             )
@@ -165,16 +231,123 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
         VaultCatalogPage.IntroReceive ->
             intro(VaultWay.Receive("The vault is filled from your wallet. It takes ${sats(10_000L)} or more."))
         VaultCatalogPage.IntroWaiting -> intro(VaultWay.Waiting(VaultWay.WAITING_NOTE))
-        VaultCatalogPage.MovingIn -> vault(VaultSamples.status(VaultStatus.Stage.MovingIn, now))
+        VaultCatalogPage.MovingIn -> vault(VaultSamples.status(VaultStatus.Stage.MovingIn, now, data = data))
         VaultCatalogPage.MovingInLate ->
-            vault(VaultSamples.status(VaultStatus.Stage.MovingIn, now, sentMinutesAgo = 26L))
-        VaultCatalogPage.Protected -> vault(VaultSamples.status(VaultStatus.Stage.Protected, now))
+            vault(VaultSamples.status(VaultStatus.Stage.MovingIn, now, sentMinutesAgo = 26L, data = data))
+        VaultCatalogPage.Protected -> vault(VaultSamples.status(VaultStatus.Stage.Protected, now, data = data))
         VaultCatalogPage.ProtectedNotice ->
-            vault(VaultSamples.status(VaultStatus.Stage.Protected, now), notice = VaultManager.NOT_KNOWN_SENT)
+            vault(VaultSamples.status(VaultStatus.Stage.Protected, now, data = data), notice = VaultManager.NOT_KNOWN_SENT)
         VaultCatalogPage.Opening ->
-            vault(VaultSamples.status(VaultStatus.Stage.Opening(tries = 1_204_518_400L), now))
-        VaultCatalogPage.Sending -> vault(VaultSamples.status(VaultStatus.Stage.Sending, now))
-        VaultCatalogPage.MovingOut -> vault(VaultSamples.status(VaultStatus.Stage.MovingOut, now))
-        VaultCatalogPage.MovedOut -> vault(VaultSamples.status(VaultStatus.Stage.MovedOut, now))
+            vault(VaultSamples.status(VaultStatus.Stage.Opening(tries = 1_204_518_400L), now, data = data))
+        VaultCatalogPage.Sending -> vault(VaultSamples.status(VaultStatus.Stage.Sending, now, data = data))
+        VaultCatalogPage.MovingOut -> vault(VaultSamples.status(VaultStatus.Stage.MovingOut, now, data = data))
+        VaultCatalogPage.MovedOut -> vault(VaultSamples.status(VaultStatus.Stage.MovedOut, now, data = data))
+        VaultCatalogPage.Guarding ->
+            vault(VaultSamples.status(VaultStatus.Stage.Protected, now, data = data), tip = VaultSamples.TIP + 4)
+        VaultCatalogPage.Settled ->
+            vault(VaultSamples.status(VaultStatus.Stage.MovedOut, now, data = data), tip = VaultSamples.TIP + 4)
+        VaultCatalogPage.Demo -> VaultDemo(useBitcoinSymbol = useBitcoinSymbol, onClose = onClose)
     }
+}
+
+/**
+ * The vault's screens to tap through on a phone: made-up amounts on a
+ * made-up chain, where a block comes three seconds after each payment, so the
+ * card's landings, the guarding grid and the check can be watched. No bitcoin
+ * moves. The twin of iOS `VaultPreviewView`.
+ */
+@Composable
+private fun VaultDemo(useBitcoinSymbol: Boolean, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var tip by remember { mutableLongStateOf(VaultSamples.TIP) }
+    var stage by remember { mutableStateOf<VaultStatus.Stage?>(null) }
+    var inHeight by remember { mutableStateOf<Long?>(null) }
+    var sentAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var clock by remember { mutableStateOf<Job?>(null) }
+    val blocksAt = remember { mutableStateMapOf<Long, Long>() }
+
+    fun run(work: suspend () -> Unit) {
+        clock?.cancel()
+        clock = scope.launch { work() }
+    }
+
+    fun mine() {
+        tip += 1
+        blocksAt[tip] = System.currentTimeMillis()
+    }
+
+    val now = System.currentTimeMillis()
+    val blocks = (0 until 6).map { back ->
+        val height = tip - back
+        ChainBlock(height, blocksAt[height] ?: (now - (4 + back * 9) * 60_000L))
+    }
+    val current = stage
+    if (current == null) {
+        VaultIntroView(
+            way = VaultWay.MoveIn,
+            publicListUrl = null,
+            onClose = onClose,
+            onMoveIn = {
+                inHeight = null
+                sentAt = System.currentTimeMillis() - 60_000L
+                stage = VaultStatus.Stage.MovingIn
+                run {
+                    delay(3_000)
+                    mine()
+                    inHeight = tip
+                    stage = VaultStatus.Stage.Protected
+                }
+            },
+            onReceive = {},
+            onOpenLink = {},
+        )
+        return
+    }
+    val sample = VaultSamples.status(current, now, tip = tip, data = CatalogDataStore.data).let { status ->
+        status.copy(
+            payment = status.payment?.copy(sentAtMillis = sentAt),
+            inHeight = inHeight,
+            outHeight = tip.takeIf { current == VaultStatus.Stage.MovedOut },
+        )
+    }
+    VaultView(
+        status = sample,
+        blocks = blocks,
+        notice = null,
+        explorerUrl = null,
+        publicListUrl = null,
+        useBitcoinSymbol = useBitcoinSymbol,
+        onClose = onClose,
+        onMoveOut = {
+            run {
+                var tries = 0L
+                stage = VaultStatus.Stage.Opening(tries)
+                repeat(32) {
+                    delay(250)
+                    tries += 450_000L + (0L until 40_000L).random()
+                    stage = VaultStatus.Stage.Opening(tries)
+                }
+                sentAt = System.currentTimeMillis() - 60_000L
+                stage = VaultStatus.Stage.MovingOut
+                delay(4_000)
+                mine()
+                stage = VaultStatus.Stage.MovedOut
+                // Four more blocks, and the strip gives way to the check.
+                repeat(4) {
+                    delay(3_000)
+                    mine()
+                }
+            }
+        },
+        onCancel = {
+            clock?.cancel()
+            stage = VaultStatus.Stage.Protected
+        },
+        onDone = {
+            clock?.cancel()
+            stage = null
+        },
+        onCopyTransactionId = {},
+        onOpenLink = {},
+    )
 }

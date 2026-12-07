@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,8 +38,8 @@ import kotlin.math.roundToInt
 
 // Leading muted directional arrow on a soft circle. Glyph slightly larger
 // than half the 40dp circle for clearer direction without growing the pad.
-internal val DirectionIconCircle = 40.dp
-private val DirectionIconSize = 24.dp
+internal val DirectionIconCircle = 36.dp
+private val DirectionIconSize = 18.dp
 
 data class TransactionRowModel(
     val transaction: WalletTransaction,
@@ -54,6 +53,13 @@ data class TransactionRowModel(
      * screen or the semantics tree.
      */
     val amountHidden: Boolean = false,
+    /**
+     * With fiat on, the line under the amount is there before the price is:
+     * when the price lands, the amount above stays where it is and the row
+     * keeps its height. A sub-cent amount keeps it too, so its row matches
+     * the others (iOS `TransactionAmountColumn`).
+     */
+    val holdsSecondaryLine: Boolean = false,
 )
 
 /**
@@ -111,9 +117,8 @@ fun TransactionRow(
                 onLongClick = onLongClick,
                 onLongClickLabel = onLongClickLabel,
             )
-            // Slightly looser than the original 16pt so home Recent + History
-            // breathe between rows without going sparse.
-            .padding(horizontal = CashuTheme.spacing.comfortable, vertical = 18.dp),
+            // iOS `TransactionRowView` in its list: 20 from the screen's edge, 16 above and below.
+            .padding(horizontal = CashuTheme.spacing.loose, vertical = CashuTheme.spacing.comfortable),
         icon = {
             DirectionIcon(incoming = incoming, isTransfer = isTransfer)
         },
@@ -155,11 +160,14 @@ fun TransactionRow(
             }
         },
         secondaryAmount = {
-            if (model.secondaryAmount != null) Box(amountSemantics) {
+            if (model.secondaryAmount != null || model.holdsSecondaryLine) Box(
+                // An empty line is only held, never read.
+                if (model.secondaryAmount == null) Modifier.clearAndSetSemantics {} else amountSemantics,
+            ) {
                 AmountText(
                     // A no-break space, not nothing: the line keeps its height
                     // and the fiat value fades out rather than snapping away.
-                    text = if (hidden) "\u00A0" else model.secondaryAmount,
+                    text = if (hidden || model.secondaryAmount == null) "\u00A0" else model.secondaryAmount,
                     style = MaterialTheme.typography.bodyMedium
                         .copy(fontWeight = FontWeight.Normal)
                         .withMonoDigits(),
@@ -189,7 +197,7 @@ internal fun LedgerRowLayout(
     secondaryAmount: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val gap = CashuTheme.spacing.default
+    val gap = 14.dp
     val stackedGap = CashuTheme.spacing.micro
     Layout(
         contents = listOf(icon, title, subtitle, amount, secondaryAmount),
@@ -273,15 +281,15 @@ private class ShrunkToFit(private val placeable: Placeable, room: Int) {
 }
 
 /**
- * Muted directional arrow on a soft neutral circle (iOS TransactionIcon). A
- * payment the wallet sent to itself is neither received nor sent, so it takes
- * a two-way arrow.
+ * Muted directional arrow on a soft neutral circle (iOS TransactionIcon): down
+ * for a payment in, up for one the wallet sent, to itself included.
  */
 @Composable
 internal fun DirectionIcon(incoming: Boolean, isTransfer: Boolean = false) {
     val (glyph, description) = when {
-        // The title already says "Sent to yourself"; the glyph adds nothing to hear.
-        isTransfer -> Icons.Filled.SwapHoriz to null
+        // As on iOS, the up arrow: the wallet sent it. The title already
+        // says "Sent to yourself"; the glyph adds nothing to hear.
+        isTransfer -> Icons.Filled.ArrowUpward to null
         incoming -> Icons.Filled.ArrowDownward to "Incoming"
         else -> Icons.Filled.ArrowUpward to "Outgoing"
     }

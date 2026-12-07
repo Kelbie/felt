@@ -1,8 +1,12 @@
 package com.swedishfrenchpress.felt.ui.onboarding
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
+import com.swedishfrenchpress.felt.ui.security.SecureWindowEffect
 import com.swedishfrenchpress.felt.ui.restore.RestoreScanSpinnerSize
 import com.swedishfrenchpress.felt.ui.restore.RestoreScanFound
 import com.swedishfrenchpress.felt.ui.components.SpinnerRing
+import com.swedishfrenchpress.felt.Core.Bitcoin.SeedPhraseClipboard
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -61,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -731,16 +736,18 @@ internal fun SeedWarningNotice(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
     ) {
+        // iOS's system orange.
+        val orange = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFFFF9F0A) else Color(0xFFFF9500)
         Icon(
             imageVector = Icons.Filled.Warning,
             contentDescription = null,
-            tint = CashuTheme.colors.onPendingContainer,
+            tint = orange,
             modifier = Modifier.size(AckIconSize),
         )
         Text(
             text = "Never share these words with anyone.",
             style = MaterialTheme.typography.bodyMedium,
-            color = CashuTheme.colors.onPendingContainer,
+            color = orange,
         )
     }
 }
@@ -796,12 +803,14 @@ internal fun ShowMnemonicStageContent(
     modifier: Modifier = Modifier,
     errorText: String? = null,
 ) {
-    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     val confirmationToastController = LocalConfirmationToastController.current
     val haptics = LocalHapticFeedback.current
     val words = remember(mnemonic) { mnemonic.trim().split(' ').filter { it.isNotBlank() } }
 
     var revealed by remember { mutableStateOf(false) }
+    // The words never reach a screenshot or the recent apps' picture.
+    SecureWindowEffect(enabled = revealed)
 
     // Tapping the card toggles the phrase, like iOS — the seed should be easy
     // to put away once it's been written down, not stuck on screen for the
@@ -862,8 +871,13 @@ internal fun ShowMnemonicStageContent(
                 context = TextButtonContext.Compact,
                 text = "Copy",
                 leadingIcon = Icons.Outlined.ContentCopy,
+                // Secondary ink, as the iPhone's Copy under the words.
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 onClick = {
-                    clipboard.setText(AnnotatedString(words.joinToString(" ")))
+                    // Marked sensitive and cleared after a minute, as in Backup.
+                    SeedPhraseClipboard.copy(context, words.joinToString(" "))
+                    // A finished copy, as every other Copy in the app confirms it.
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     confirmationToastController?.show("Copied recovery phrase")
                 },
                 // The card edge already separates the link from the words, so

@@ -181,20 +181,12 @@ struct SettingsView: View {
         .contentShape(Rectangle())
     }
 
-    /// Theme row in the Display group: light, dark, or whatever the system is
-    /// set to, chosen from a native menu.
+    /// Theme row in the Display group: opens the Theme page, where the theme
+    /// (Blocks or Tulip) and the appearance are chosen.
     private var themeRow: some View {
-        Menu {
-            Picker("Theme", selection: $settings.appearance) {
-                ForEach(AppAppearance.allCases) { appearance in
-                    Text(appearance.title).tag(appearance)
-                }
-            }
-        } label: {
-            valueRow("Theme", icon: "circle.lefthalf.filled", value: settings.appearance.title, opensMenu: true)
+        navValueRow("Theme", icon: "paintpalette", value: settings.theme.title, identifier: "settings-theme") {
+            ThemeSettingsView()
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("settings-theme")
     }
 
     /// Currency row in the Display group — shows the active fiat code (or "Off"
@@ -538,8 +530,8 @@ struct ServerSettingsView: View {
         .navigationTitle("Server")
         .toolbarBackground(.hidden, for: .navigationBar)
         .accessibilityIdentifier("server-screen")
-        .animation(reduceMotion ? nil : CashuMotion.flip, value: errorMessage)
-        .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: didSave)
+        .animation(reduceMotion ? nil : FeltMotion.flip, value: errorMessage)
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: didSave)
         .onAppear { urlInput = walletManager.serverURL }
         .onChange(of: walletManager.serverURL) { _, url in urlInput = url }
         .onChange(of: urlInput) { _, _ in
@@ -622,7 +614,7 @@ struct RestoreWalletView: View {
                     .transition(.opacity)
             }
         }
-        .animation(CashuMotion.stepSwap, value: step == .seed)
+        .animation(FeltMotion.stepSwap, value: step == .seed)
         .navigationTitle("Restore")
         .navigationBarTitleDisplayMode(.inline)
         // The system's own back button while going back is allowed, so the
@@ -754,7 +746,7 @@ struct RestoreWalletView: View {
 
             Spacer()
         }
-        .animation(reduceMotion ? nil : CashuMotion.reflow, value: step)
+        .animation(reduceMotion ? nil : FeltMotion.reflow, value: step)
         .safeAreaInset(edge: .bottom) {
             Group {
                 switch step {
@@ -922,7 +914,7 @@ struct BackupView: View {
         .flatBottomSheetSurface()
         // The sheet's own resize (`stepResize`) runs on `reflow`: the words
         // and the sheet move as one.
-        .animation(reduceMotion ? nil : CashuMotion.reflow, value: showWords)
+        .animation(reduceMotion ? nil : FeltMotion.reflow, value: showWords)
     }
 
     /// Revealing always requires authentication, regardless of the App Lock setting.
@@ -1044,14 +1036,14 @@ struct ICloudBackupSettingsView: View {
             backupError = message
             return
         }
-        withAnimation(CashuMotion.crossFade) { didBackUp = true }
+        withAnimation(FeltMotion.crossFade) { didBackUp = true }
         // One pending reset at a time: a second tap restarts the three seconds
         // instead of inheriting what is left of the first.
         backedUpResetTask?.cancel()
         backedUpResetTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }
-            withAnimation(CashuMotion.crossFade) { didBackUp = false }
+            withAnimation(FeltMotion.crossFade) { didBackUp = false }
         }
     }
 

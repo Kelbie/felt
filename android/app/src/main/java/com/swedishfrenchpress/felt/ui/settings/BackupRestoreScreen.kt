@@ -1,5 +1,9 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.components.BarBackButton
+import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -7,8 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material.icons.outlined.VpnKey
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,12 +47,11 @@ fun BackupRestoreScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Backup & Restore", style = MaterialTheme.typography.titleMedium) },
+            CenterAlignedTopAppBar(
+                expandedHeight = TabTopBarHeight,
+                title = { Text("Backup & Restore", style = CashuTheme.type.sheetTitle) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        ToolbarIcon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
+                    BarBackButton(onClick = onClose)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -65,13 +68,13 @@ fun BackupRestoreScreen(
             NavRow(
                 title = "Backup seed phrase",
                 subtitle = "View and copy your 12 recovery words.",
-                leadingIcon = Icons.Outlined.VpnKey,
+                leadingIcon = Icons.Outlined.Key,
                 onClick = { showBackupSheet = true },
             )
             NavRow(
                 title = "Restore",
-                subtitle = "Restore a wallet from its seed phrase.",
-                leadingIcon = Icons.Outlined.Restore,
+                subtitle = "Restore a wallet from its 12 recovery words.",
+                leadingIcon = Icons.Outlined.Replay,
                 onClick = onOpenRestore,
             )
         }

@@ -4,31 +4,28 @@ import SwiftUI
 struct VaultRow: View {
     /// `nil` when the vault has never been used.
     let status: VaultStatus?
+    @ObservedObject var settings: SettingsManager = .shared
     let onSelect: () -> Void
-
-    @ObservedObject private var settings = SettingsManager.shared
 
     var body: some View {
         Button(action: onSelect) {
-            // As an activity row does: when the name and the amount cannot
-            // both be shown whole on one line, the amount moves under the
-            // state. A name cut to "Qua…" says nothing, and an amount is
-            // never cut short.
-            // The accessibility sizes always stack, as activity rows do.
+            // A row's shape depends only on text size, never on the amount.
+            // At standard sizes the title column gives way down to its scaled
+            // floor and the amount scales if needed; accessibility sizes stack.
             Group {
                 if typeSize.isAccessibilitySize {
                     stacked
                 } else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 14) {
-                            icon
-                            titles(lineLimit: 1)
-                                .fixedSize(horizontal: true, vertical: false)
-                            Spacer(minLength: 8)
-                            amount(isStacked: false)
-                                .fixedSize()
-                        }
-                        stacked
+                    HStack(spacing: LedgerRowMetrics.gap) {
+                        icon
+                        titles(lineLimit: 1)
+                            .frame(
+                                minWidth: titleFloor,
+                                maxWidth: .infinity,
+                                alignment: .leading
+                            )
+                        amount(isStacked: false)
+                            .layoutPriority(1)
                     }
                 }
             }
@@ -50,7 +47,9 @@ struct VaultRow: View {
     /// A body line at the current text size, to sit the mark on the name's
     /// line when the row stacks.
     @ScaledMetric(relativeTo: .body) private var bodyLineHeight: CGFloat = 22
+    @ScaledMetric(relativeTo: .body) private var titleFloor: CGFloat = LedgerRowMetrics.titleFloor
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.cashuFonts) private var fonts
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var icon: some View {
@@ -58,14 +57,14 @@ struct VaultRow: View {
         // filling while bitcoin moves in or out, the locked vault block
         // while it is protected, the empty vault's mark when empty.
         mark
-            .frame(width: 36, height: 36)
+            .frame(width: LedgerRowMetrics.iconSize, height: LedgerRowMetrics.iconSize)
             .accessibilityHidden(true)
     }
 
     private var stacked: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: LedgerRowMetrics.gap) {
             icon
-                .padding(.top, max(0, (bodyLineHeight - 36) / 2))
+                .padding(.top, max(0, (bodyLineHeight - LedgerRowMetrics.iconSize) / 2))
             VStack(alignment: .leading, spacing: 4) {
                 titles(lineLimit: 2)
                 amount(isStacked: true)
@@ -102,11 +101,14 @@ struct VaultRow: View {
                         HiddenDigitsText(role: .amountRow)
                             .cashuText(.amountRow)
                     case .shown(let text):
-                        // Stacked scales down rather than being cut short.
+                        // Scales down rather than being cut short.
                         Text(text)
-                            .cashuText(isStacked ? .amountRowFitted : .amountRow)
+                            .cashuText(.amountRow)
                     }
                 }
+                // Pinned to the unscaled line box, so scaling never shrinks
+                // the row next to its neighbours.
+                .frame(height: CashuTextRole.amountRow.lineHeight(at: typeSize, fonts: fonts))
                 .id(settings.hideBalances)
                 .transition(.opacity)
             }

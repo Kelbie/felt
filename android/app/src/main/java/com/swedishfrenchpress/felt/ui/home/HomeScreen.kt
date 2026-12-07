@@ -1,8 +1,8 @@
 package com.swedishfrenchpress.felt.ui.home
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import com.swedishfrenchpress.felt.ui.theme.quietSpec
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,8 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Inbox
-import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -59,9 +58,7 @@ import com.swedishfrenchpress.felt.Core.displayText
 import com.swedishfrenchpress.felt.Core.displayTransactionAmount
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.ui.components.Artwork
 import com.swedishfrenchpress.felt.ui.components.BalanceDisplay
-import com.swedishfrenchpress.felt.ui.components.EmptyState
 import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.HeroAmountMetrics
 import com.swedishfrenchpress.felt.ui.components.SectionHeader
@@ -114,19 +111,38 @@ fun HomeScreen(
     // the wallet holds anything to put in it.
     // `measured` is the copy measured for the room below it, never placed:
     // it carries no test tag, so tests find the one row in the list.
-    val vaultSection: (@Composable (measured: Boolean) -> Unit)? = if (walletState.isRuntimeReady) {
+    //
+    // A saved wallet's rows are on screen from the cache before the wallet
+    // has opened. The vault's room is kept above them from that first frame,
+    // and the row fades in where it stands once the wallet is ready, so the
+    // rows never move down to make room for it.
+    val vaultReady = walletState.isRuntimeReady
+    val vaultAlpha by animateFloatAsState(
+        targetValue = if (vaultReady) 1f else 0f,
+        animationSpec = quietSpec(),
+        label = "vault-section",
+    )
+    val vaultSection: (@Composable (measured: Boolean) -> Unit)? = if (vaultReady || !walletState.needsOnboarding) {
         { measured ->
-            Column {
+            Column(
+                modifier = if (vaultReady) {
+                    Modifier.graphicsLayer { alpha = vaultAlpha }
+                } else {
+                    Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics {}
+                },
+            ) {
                 SectionHeader(text = "Vault")
                 VaultRow(
                     status = vaultState.status,
                     amount = vaultState.status?.let { formatter.formatWalletSats(it.amount, settings.useBitcoinSymbol) },
                     amountHidden = settings.hideBalances,
                     onClick = {
-                        haptics.perform(WalletHaptic.Selection)
-                        onOpenVault()
+                        if (vaultReady) {
+                            haptics.perform(WalletHaptic.Selection)
+                            onOpenVault()
+                        }
                     },
-                    modifier = if (measured) Modifier else Modifier.testTag(UiTestTags.WalletVaultRow),
+                    modifier = if (measured || !vaultReady) Modifier else Modifier.testTag(UiTestTags.WalletVaultRow),
                 )
             }
         }
@@ -247,39 +263,51 @@ fun HomeScreen(
                     .fillMaxSize()
                     .scrollEdgeFade(top = pinnedTopDp),
                 contentPadding = PaddingValues(
+                    // iOS's 8 above the vault.
                     top = pinnedTopDp + CashuTheme.spacing.snug,
                     bottom = CashuTheme.spacing.section,
                 ),
             ) {
-                if (vaultSection != null) {
-                    item(key = "vault", contentType = "vault") { vaultSection(false) }
-                }
-                item(key = "section-header", contentType = "section-header") {
-                    // Fades in with a wallet's first row instead of popping.
-                    AnimatedVisibility(
-                        visible = recentTransactions.isNotEmpty(),
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                    ) {
-                        SectionHeader(text = "Recent activity")
+                // Always the list's first item, empty until the wallet is
+                // open: a vault row arriving above the rows would otherwise
+                // push them down and leave the list scrolled past its header.
+                item(key = "vault", contentType = "vault") { vaultSection?.invoke(false) }
+                if (recentTransactions.isNotEmpty()) {
+                    // Its own item, there at its full height in the frame
+                    // the rows arrive in, fading in with them. Inside an
+                    // AnimatedVisibility it took its height a frame late and
+                    // the rows under it slid down on a cold start.
+                    item(key = "section-header", contentType = "section-header") {
+                        // 8 above it, as iOS's recent list has.
+                        SectionHeader(text = "Recent activity", modifier = Modifier.animateItem().padding(top = CashuTheme.spacing.snug))
                     }
                 }
                 if (recentTransactions.isEmpty()) {
                     item(key = "empty", contentType = "empty") {
-                        // A single quiet tray empty state, centered in the region
-                        // below the pinned header, sized from the measured
-                        // header, not a hardcoded height.
+                        // Centered in the region below the pinned header,
+                        // sized from the measured header, not a hardcoded height.
                         val emptyHeight =
                             (viewportHeight - pinnedTopDp - vaultSectionDp - CashuTheme.spacing.section)
                                 .coerceAtLeast(EMPTY_STATE_MIN_HEIGHT)
-                        EmptyState(
-                            icon = Icons.Outlined.Inbox,
-                            artwork = Artwork.Ball,
-                            title = "No Activity Yet",
-                            supporting = "Your recent payments will show up here.",
+                        Box(
                             // Fades out as a wallet's first row fades in.
-                            modifier = Modifier.animateItem().height(emptyHeight),
-                        )
+                            modifier = Modifier.animateItem().fillMaxWidth().height(emptyHeight),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (walletState.hasLoadedTransactions) {
+                                // The newest blocks and the next one, and
+                                // nothing else: the zero balance already says
+                                // there is no activity (DESIGN.md, "Empty states").
+                                NewestBlocksStrip(
+                                    blocks = walletState.recentBlocks,
+                                    network = walletState.network,
+                                    modifier = Modifier.padding(horizontal = CashuTheme.spacing.snug),
+                                )
+                            }
+                            // Until the wallet's history has been read the
+                            // slot stays quiet, so a returning wallet never
+                            // flashes an empty state under a real balance.
+                        }
                     }
                 } else {
                     items(
@@ -307,6 +335,7 @@ fun HomeScreen(
                                     timestamp = formatRelativeTimestamp(tx.dateEpochMillis, dates = dates),
                                     primaryAmount = amountDisplay.primary,
                                     secondaryAmount = amountDisplay.secondary,
+                                    holdsSecondaryLine = settings.showFiatBalance,
                                     amountHidden = settings.hideBalances,
                                 ),
                                 onClick = { onOpenTransaction(tx) },
@@ -376,10 +405,12 @@ private fun PinnedTop(
         // Wallet-level navigation affordances: settings on the leading edge,
         // scanner on the trailing edge. IconButton preserves a 48dp touch target.
         // The row is as tall as the other tabs' top bar.
+        // The two buttons' centres 46 from the edges, as on the iPhone.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(TabTopBarHeight),
+                .height(TabTopBarHeight)
+                .padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -390,7 +421,7 @@ private fun PinnedTop(
                 ToolbarIcon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = "Settings",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
             IconButton(
@@ -398,9 +429,9 @@ private fun PinnedTop(
                 modifier = Modifier.testTag(UiTestTags.WalletScan),
             ) {
                 ToolbarIcon(
-                    imageVector = Icons.Outlined.QrCodeScanner,
+                    imageVector = Icons.Outlined.CropFree,
                     contentDescription = "Scan QR",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
