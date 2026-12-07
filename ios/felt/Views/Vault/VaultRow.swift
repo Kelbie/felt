@@ -25,8 +25,7 @@ struct VaultRow: View {
                             titles(lineLimit: 1)
                                 .fixedSize(horizontal: true, vertical: false)
                             Spacer(minLength: 8)
-                            amount?
-                                .cashuText(.amountRow)
+                            amount(isStacked: false)
                                 .fixedSize()
                         }
                         stacked
@@ -39,6 +38,11 @@ struct VaultRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(Self.accessibilityLabel(
+            for: status,
+            hideBalances: settings.hideBalances,
+            useBitcoinSymbol: settings.useBitcoinSymbol
+        ))
         .accessibilityHint("Opens the vault")
         .accessibilityIdentifier("wallet-vault-row")
     }
@@ -47,6 +51,7 @@ struct VaultRow: View {
     /// line when the row stacks.
     @ScaledMetric(relativeTo: .body) private var bodyLineHeight: CGFloat = 22
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var icon: some View {
         // The vault's own block, small, as its screen shows it: glass
@@ -63,9 +68,7 @@ struct VaultRow: View {
                 .padding(.top, max(0, (bodyLineHeight - 36) / 2))
             VStack(alignment: .leading, spacing: 4) {
                 titles(lineLimit: 2)
-                // Scales down rather than being cut short.
-                amount?
-                    .cashuText(.amountRowFitted)
+                amount(isStacked: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -83,10 +86,35 @@ struct VaultRow: View {
         }
     }
 
-    /// What the vault holds, while it holds anything.
-    private var amount: Text? {
-        guard let status, status.stage != .movedOut else { return nil }
-        return Text(AmountFormatter.sats(status.amount, useBitcoinSymbol: settings.useBitcoinSymbol))
+    /// What the vault holds, while it holds anything. Private mode shows the
+    /// asterisks in its place, as an activity row does.
+    @ViewBuilder
+    private func amount(isStacked: Bool) -> some View {
+        if let display = Self.amountDisplay(
+            for: status,
+            hideBalances: settings.hideBalances,
+            useBitcoinSymbol: settings.useBitcoinSymbol
+        ) {
+            ZStack(alignment: isStacked ? .leading : .trailing) {
+                Group {
+                    switch display {
+                    case .hidden:
+                        HiddenDigitsText(role: .amountRow)
+                            .cashuText(.amountRow)
+                    case .shown(let text):
+                        // Stacked scales down rather than being cut short.
+                        Text(text)
+                            .cashuText(isStacked ? .amountRowFitted : .amountRow)
+                    }
+                }
+                .id(settings.hideBalances)
+                .transition(.opacity)
+            }
+            .animation(
+                reduceMotion ? CashuMotion.reducedFade : CashuMotion.flip,
+                value: settings.hideBalances
+            )
+        }
     }
 
     @ViewBuilder
@@ -117,8 +145,14 @@ struct VaultRow: View {
         return BlockConfirmation.fill(sentAt: payment.sentAt, expected: payment.usualWait, now: Date())
     }
 
+    /// How the row's amount is rendered when the vault holds bitcoin.
+    enum AmountDisplay: Equatable {
+        case shown(String)
+        case hidden
+    }
+
     /// The vault's state in a word or two, where a payment's time would sit.
-    static func statusLine(_ status: VaultStatus?) -> String {
+    nonisolated static func statusLine(_ status: VaultStatus?) -> String {
         switch status?.stage {
         case nil, .movedOut: "Empty"
         case .movingIn: "Moving in"
@@ -126,5 +160,37 @@ struct VaultRow: View {
         case .opening, .sending: "Opening"
         case .movingOut: "Moving out"
         }
+    }
+
+    /// What the vault holds, as the row renders it; `nil` while it holds nothing.
+    nonisolated static func amountDisplay(
+        for status: VaultStatus?,
+        hideBalances: Bool,
+        useBitcoinSymbol: Bool
+    ) -> AmountDisplay? {
+        guard let status, status.stage != .movedOut else { return nil }
+        if hideBalances { return .hidden }
+        return .shown(AmountFormatter.sats(status.amount, useBitcoinSymbol: useBitcoinSymbol))
+    }
+
+    /// The row as VoiceOver reads it. Private mode never speaks the amount.
+    nonisolated static func accessibilityLabel(
+        for status: VaultStatus?,
+        hideBalances: Bool,
+        useBitcoinSymbol: Bool
+    ) -> String {
+        let amount = amountDisplay(
+            for: status,
+            hideBalances: hideBalances,
+            useBitcoinSymbol: useBitcoinSymbol
+        ).map { display in
+            switch display {
+            case .hidden: AmountFormatter.hiddenRowAmountAccessibility
+            case .shown(let text): text
+            }
+        }
+        return ["Quantum vault", statusLine(status), amount]
+            .compactMap { $0 }
+            .joined(separator: ", ")
     }
 }
