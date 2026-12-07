@@ -160,10 +160,12 @@ struct TransactionRowView: View {
         return f
     }()
 
+    /// A two-digit year in every locale ("12/30/25", "25-12-30", "30.12.25"):
+    /// `.short` gives some locales a four-digit year ("2025-12-30"), too wide
+    /// for the title floor.
     private static let shortOtherYearDateFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.dateStyle = .short
-        f.timeStyle = .none
+        f.setLocalizedDateFormatFromTemplate("yyMd")
         return f
     }()
 
