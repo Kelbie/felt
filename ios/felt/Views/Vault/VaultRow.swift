@@ -113,7 +113,7 @@ struct VaultRow: View {
                 .transition(.opacity)
             }
             .animation(
-                reduceMotion ? CashuMotion.reducedFade : CashuMotion.flip,
+                reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip,
                 value: settings.hideBalances
             )
         }
